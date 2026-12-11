@@ -7,8 +7,8 @@ import json
 import re
 from urllib.parse import quote
 
-from ..models import Reminders
-from . import llm
+from .modelos import Reminders
+from ...motor import llm
 
 SYSTEM = (
     "Eres el Perseguidor de OpenMeld. Escribes recordatorios de WhatsApp para invitados que no han "

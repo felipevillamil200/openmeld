@@ -3,6 +3,8 @@ import asyncio
 import json
 import os
 import secrets
+import time
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 
 from dotenv import load_dotenv
@@ -11,20 +13,26 @@ load_dotenv()
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from fastapi.responses import StreamingResponse  # noqa: E402
+from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
 from . import store  # noqa: E402
-from .agents import llm, perseguidor, pipeline  # noqa: E402
-from .models import GuestsIn, NewProject, RsvpIn  # noqa: E402
+from .kits.invitaciones import perseguidor  # noqa: E402
+from .motor import llm, pipeline  # noqa: E402
+from .motor.registro import KITS  # noqa: E402
+from .models import Aprobacion, GuestsIn, NewProject, RsvpIn  # noqa: E402
 
 PUBLIC_URL = os.getenv("PUBLIC_URL", "http://localhost:5173")  # dónde vive la web
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")  # cómo se llama la API a sí misma
 
 app = FastAPI(title="OpenMeld")
+PROYECTOS_POR_HORA = int(os.getenv("OPENMELD_PROYECTOS_POR_HORA", "20"))  # por visitante (IP)
+
+# Sin cookies ni sesiones: la llave del panel va en la ruta, así que abrir CORS no expone nada y
+# permite que el proyecto entregado (.zip) y el panel de Deska llamen a la API desde otro dominio.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", PUBLIC_URL).split(",")],
+    allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",")],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -44,24 +52,70 @@ def _proyecto(pid: str) -> dict:
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "modo_prueba": llm.mock_mode(), "modelo": llm.MODEL}
+    return {"ok": True, "modo_prueba": llm.mock_mode(), "modelo": llm.MODEL,
+            "tope_tokens_por_proyecto": llm.TOPE_POR_PROYECTO,
+            "kits": [{"id": k.id, "nombre": k.nombre, "que_arma": k.que_arma} for k in KITS]}
+
+
+_creados: dict[str, deque] = defaultdict(deque)
+
+
+def _limitar(request: Request) -> None:
+    """Cada proyecto gasta modelo: tope de proyectos por visitante y por hora."""
+    ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "?")
+    ahora, cola = time.monotonic(), _creados[ip]
+    while cola and ahora - cola[0] > 3600:
+        cola.popleft()
+    if len(cola) >= PROYECTOS_POR_HORA:
+        raise HTTPException(429, "Llegaste al límite de proyectos por hora. Intenta más tarde.")
+    cola.append(ahora)
 
 
 # --- Anfitrión -----------------------------------------------------------------------------------
 
 @app.post("/api/projects")
-async def crear_proyecto(body: NewProject, tasks: BackgroundTasks):
+async def crear_proyecto(body: NewProject, request: Request, tasks: BackgroundTasks):
+    _limitar(request)
     pid = secrets.token_urlsafe(16)  # también es la llave del panel: no se puede adivinar
-    await store.put_project({"id": pid, "descripcion": body.descripcion, "status": "trabajando",
-                             "creado": _ahora(), "events": [], "guests": [], "rsvps": []})
-    tasks.add_task(pipeline.run, pid, PUBLIC_URL, API_URL)
+    await store.put_project({"id": pid, "descripcion": body.descripcion, "modo": body.modo,
+                             "status": "trabajando", "creado": _ahora(), "uso": llm.uso_nuevo(),
+                             "events": [], "guests": [], "rsvps": []})
+    tasks.add_task(pipeline.explorar, pid)
     return {"id": pid}
 
 
 @app.get("/api/projects/{pid}")
 def ver_proyecto(pid: str):
     p = _proyecto(pid)
-    return {k: p.get(k) for k in ("id", "descripcion", "status", "url", "slug", "invitation", "events")}
+    datos = {k: p.get(k) for k in ("id", "descripcion", "modo", "kit", "status", "url", "slug", "invitation",
+                                   "events", "verificacion", "uso")}
+    datos["candidatas"] = [pipeline._ficha(c) for c in p.get("candidatas", [])]
+    datos["entrega"] = pipeline.ruta_entrega(pid).exists()
+    return datos
+
+
+@app.post("/api/projects/{pid}/approve")
+async def aprobar(pid: str, body: Aprobacion, tasks: BackgroundTasks):
+    """El usuario elige qué piezas usar; los agentes siguen con el armado."""
+    p = _proyecto(pid)
+    if p["status"] != "esperando_aprobacion":
+        raise HTTPException(409, "Este proyecto no está esperando aprobación")
+    validas = {c["repo"] for c in p["candidatas"] if c["veredicto"] != "excluida"}
+    pedidas = set(body.repos)
+    if pedidas - validas:
+        raise HTTPException(422, f"No se pueden usar: {', '.join(sorted(pedidas - validas))}")
+    await store.update(pid, status="trabajando", aprobados=sorted(pedidas))
+    tasks.add_task(pipeline.armar, pid, sorted(pedidas), PUBLIC_URL, API_URL)
+    return {"ok": True}
+
+
+@app.get("/api/projects/{pid}/entrega.zip")
+def descargar_entrega(pid: str):
+    p = _proyecto(pid)
+    ruta = pipeline.ruta_entrega(pid)
+    if not ruta.exists():
+        raise HTTPException(404, "El proyecto todavía no está armado")
+    return FileResponse(ruta, media_type="application/zip", filename=f"{p.get('slug') or 'openmeld'}.zip")
 
 
 @app.get("/api/projects/{pid}/events")
@@ -156,8 +210,11 @@ async def recordatorios(pid: str):
         raise HTTPException(409, "La invitación todavía no está lista")
     respondieron = {r["guest_id"] for r in p["rsvps"] if r.get("guest_id")}
     pendientes = [g for g in p["guests"] if g["id"] not in respondieron]
-    lista, con_modelo = await perseguidor.run(p, pendientes, p["url"])
-    return {"recordatorios": lista, "modo_prueba": not con_modelo}
+    uso = p.get("uso") or llm.uso_nuevo()
+    with llm.presupuesto(uso):
+        lista, con_modelo = await perseguidor.run(p, pendientes, p["url"])
+    await store.update(pid, uso=uso)
+    return {"recordatorios": lista, "modo_prueba": not con_modelo, "uso": uso}
 
 
 # --- Invitados (público) --------------------------------------------------------------------------

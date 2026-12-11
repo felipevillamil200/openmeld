@@ -2,8 +2,8 @@
 import re
 from datetime import date
 
-from ..models import EventSpec
-from . import llm
+from .modelos import EventSpec
+from ...motor import llm
 
 SYSTEM = (
     "Eres el Intérprete de OpenMeld. Lees la descripción de un evento escrita por una persona "

@@ -1,6 +1,6 @@
 """Agente Diseñador: escribe los textos de la invitación con el tono del evento."""
-from ..models import EventSpec, InvitationTexts
-from . import llm
+from .modelos import EventSpec, InvitationTexts
+from ...motor import llm
 
 SYSTEM = (
     "Eres el Diseñador de OpenMeld. Escribes los textos de una invitación digital en español de "
@@ -11,7 +11,7 @@ SYSTEM = (
 
 async def run(spec: EventSpec) -> tuple[InvitationTexts, bool]:
     try:
-        textos = await llm.structured(SYSTEM, spec.model_dump_json(), InvitationTexts, max_tokens=2000)
+        textos = await llm.structured(SYSTEM, spec.model_dump_json(), InvitationTexts)
         if "{enlace}" not in textos.recordatorio:
             textos.recordatorio += " Confirma aquí: {enlace}"
         return textos, True

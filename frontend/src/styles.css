@@ -124,3 +124,36 @@ td { padding: 10px 6px; border-bottom: 1px solid var(--linea); }
 .recordatorios p { margin: 4px 0 0; color: var(--suave); font-size: 14px; }
 .whatsapp { background: #25d366; color: #fff; text-decoration: none; font-weight: 700; padding: 10px 16px; border-radius: 10px; white-space: nowrap; }
 @media (max-width: 560px) { .fila { grid-template-columns: 1fr; } }
+
+/* Motor universal: modo de uso, aprobación de piezas y entrega */
+.modo { border: 0; padding: 0; margin: 16px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.modo legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+.modo label { display: grid; gap: 4px; border: 1px solid var(--linea); border-radius: 14px; padding: 12px 14px; cursor: pointer; background: var(--papel); }
+.modo label.activo { border-color: var(--marca); box-shadow: 0 0 0 1px var(--marca); background: #fff; }
+.modo input { position: absolute; opacity: 0; pointer-events: none; }
+.modo small { color: var(--suave); }
+@media (max-width: 560px) { .modo { grid-template-columns: 1fr; } }
+
+.agente.humano strong { color: var(--marca); }
+.candidatas { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 10px; }
+.candidata label { display: grid; grid-template-columns: 22px 1fr; gap: 12px; border: 1px solid var(--linea); border-radius: 14px; padding: 14px; cursor: pointer; }
+.candidata.marcada label { border-color: var(--marca); background: #faf8ff; }
+.candidata.excluida label { cursor: not-allowed; opacity: .75; background: var(--papel); }
+.candidata input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--marca); }
+.candidata p { margin: 4px 0 0; }
+.candidata .meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--suave); }
+.candidata .estrellas { margin-left: 0; }
+.veredicto { display: block; margin-top: 8px; font-size: 13px; }
+.veredicto.aprobada { color: var(--ok); }
+.veredicto.con_aviso { color: var(--aviso); }
+.veredicto.excluida { color: var(--mal); }
+
+.pruebas { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 6px; font-size: 14px; }
+.pruebas li span { font-weight: 700; }
+.pruebas .ok span { color: var(--ok); }
+.pruebas .mal span { color: var(--mal); }
+.pruebas small { display: block; color: var(--suave); margin-left: 18px; }
+.archivos { margin-top: 6px; font-size: 13px; color: var(--suave); }
+.archivos ul { margin: 6px 0 0; padding-left: 18px; }
+.entrega .acciones a { text-decoration: none; }
+.invitacion .album { background: color-mix(in srgb, var(--texto) 8%, transparent); border-radius: 16px; padding: 16px; margin: 24px 0; }

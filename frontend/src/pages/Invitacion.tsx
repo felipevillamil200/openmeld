@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import confetti from "canvas-confetti";
-import QRCode from "qrcode";
-import "@google/model-viewer";
 import { api, fechaLarga, type Invitacion as Inv } from "../api";
 
 export default function Invitacion() {
@@ -25,7 +22,7 @@ export default function Invitacion() {
 
   return (
     <div className="invitacion" style={{ "--fondo": fondo, "--acento": acento, "--texto": texto } as React.CSSProperties}>
-      <Escena modelo={inv.plantilla.modelo} plantilla={inv.plantilla.id} />
+      <Escena modelo={inv.plantilla.modelo} plantilla={inv.plantilla.id} con3d={inv.modulos.includes("modelo_3d")} />
       <section className="contenido">
         {inv.invitado && <p className="saludo">Hola, {inv.invitado.nombre} 👋</p>}
         <p className="subtitulo">{inv.textos.subtitulo}</p>
@@ -48,6 +45,13 @@ export default function Invitacion() {
           {ev.fecha && <button className="enlace" onClick={() => descargarIcs(inv, lugar)}>Agregar a mi calendario</button>}
         </div>
 
+        {inv.modulos.includes("album_fotos") && (
+          <div className="album">
+            <h2>Álbum del evento</h2>
+            <p>Pronto compartiremos el enlace para que subas tus fotos.</p>
+          </div>
+        )}
+
         <Confirmar inv={inv} />
 
         <footer className="creditos">
@@ -64,7 +68,8 @@ export default function Invitacion() {
   );
 }
 
-function Escena({ modelo, plantilla }: { modelo: string; plantilla: string }) {
+// Solo se descarga el código de las piezas que el usuario aprobó (import dinámico).
+function Escena({ modelo, plantilla, con3d }: { modelo: string; plantilla: string; con3d: boolean }) {
   const ref = useRef<HTMLElement>(null);
   const [falla, setFalla] = useState(false);
 
@@ -77,11 +82,11 @@ function Escena({ modelo, plantilla }: { modelo: string; plantilla: string }) {
     fetch(modelo, { method: "HEAD" })
       .then((r) => {
         const tipo = r.headers.get("content-type") ?? "";
-        if (r.ok && !tipo.includes("text/html")) setExiste(true);
+        if (con3d && r.ok && !tipo.includes("text/html")) import("@google/model-viewer").then(() => setExiste(true));
         else setFalla(true);
       })
       .catch(() => setFalla(true));
-  }, [modelo]);
+  }, [modelo, con3d]);
 
   useEffect(() => {
     const el = ref.current;
@@ -138,8 +143,12 @@ function Confirmar({ inv }: { inv: Inv }) {
         restricciones: restricciones || null, guest_id: inv.invitado?.id ?? null,
       });
       let qr: string | undefined;
-      if (r.asistira) {
+      if (r.asistira && inv.modulos.includes("pase_qr")) {
+        const { default: QRCode } = await import("qrcode");
         qr = await QRCode.toDataURL(`OPENMELD|${inv.slug}|${r.codigo}`, { margin: 1, width: 220 });
+      }
+      if (r.asistira && inv.modulos.includes("confeti")) {
+        const { default: confetti } = await import("canvas-confetti");
         confetti({ particleCount: 140, spread: 80, origin: { y: 0.7 }, colors: inv.plantilla.colores });
       }
       setResultado({ ...r, qr });
@@ -155,7 +164,8 @@ function Confirmar({ inv }: { inv: Inv }) {
           <>
             <h2>¡Te esperamos!</h2>
             {resultado.qr && <img src={resultado.qr} alt={`Pase QR ${resultado.codigo}`} width={180} height={180} />}
-            <p>Tu pase: <b>{resultado.codigo}</b>. Muéstralo en la entrada.</p>
+            {resultado.qr ? <p>Tu pase: <b>{resultado.codigo}</b>. Muéstralo en la entrada.</p>
+              : <p>Tu código de confirmación: <b>{resultado.codigo}</b>.</p>}
           </>
         ) : (
           <h2>Gracias por avisarnos. ¡Te extrañaremos!</h2>

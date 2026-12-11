@@ -67,13 +67,50 @@ export type Panel = {
   };
 };
 
+export type Modo = "personal" | "comercial";
+
+export type Pieza = {
+  id: string;
+  nombre: string;
+  repo: string;
+  licencia: string;
+  estrellas: number | null;
+  ultimo_cambio: string | null;
+  fuente: "github" | "catalogo";
+  que_hace: string;
+  recomendada: boolean;
+  pedida: boolean;
+  veredicto: "aprobada" | "con_aviso" | "excluida";
+  razon: string;
+};
+
+export type Prueba = { nombre: string; ok: boolean; detalle: string };
+export type Uso = { entrada: number; salida: number; llamadas: number; tope: number; agotado: boolean };
+
+export type Proyecto = {
+  id: string;
+  descripcion: string;
+  modo: Modo;
+  kit: string | null;
+  status: "trabajando" | "esperando_aprobacion" | "listo" | "error";
+  url: string | null;
+  slug: string | null;
+  events: EventoAgente[];
+  candidatas: Pieza[];
+  verificacion: Prueba[] | null;
+  uso: Uso | null;
+  entrega: boolean;
+};
+
 export type Recordatorio = { guest_id: string; nombre: string; telefono: string | null; mensaje: string; whatsapp: string };
 
 export const api = {
-  crearProyecto: (descripcion: string) =>
-    pedir<{ id: string }>("/api/projects", { method: "POST", body: JSON.stringify({ descripcion }) }),
-  proyecto: (id: string) =>
-    pedir<{ status: string; url: string | null; events: EventoAgente[]; descripcion: string }>(`/api/projects/${id}`),
+  crearProyecto: (descripcion: string, modo: Modo) =>
+    pedir<{ id: string }>("/api/projects", { method: "POST", body: JSON.stringify({ descripcion, modo }) }),
+  proyecto: (id: string) => pedir<Proyecto>(`/api/projects/${id}`),
+  aprobar: (id: string, repos: string[]) =>
+    pedir<{ ok: boolean }>(`/api/projects/${id}/approve`, { method: "POST", body: JSON.stringify({ repos }) }),
+  entregaUrl: (id: string) => `${API}/api/projects/${id}/entrega.zip`,
   eventos: (id: string) => new EventSource(`${API}/api/projects/${id}/events`),
   invitacion: (slug: string, g?: string | null) =>
     pedir<Invitacion>(`/api/invitations/${slug}${g ? `?g=${encodeURIComponent(g)}` : ""}`),

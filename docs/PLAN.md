@@ -4,6 +4,21 @@
 > Todas las horas van en UTC−6 (México/Guatemala). **Colombia: súmale 1 hora.**
 > Regla del plan: si vamos atrasados, recortamos alcance; nadie se desvela para salvar algo.
 
+## 0. Actualización (vie 11 dic, tarde) · rama `motor-universal`
+
+Hecho a pedido de Felvill, encima del esqueleto:
+- **Motor universal separado del caso:** `backend/app/motor/` (genérico) y `backend/app/kits/invitaciones/`
+  (el caso). Las rutas `backend/app/agents/...` de abajo ahora están en esas dos carpetas.
+- **El usuario aprueba los repos:** los agentes se detienen tras el Revisor; el usuario marca qué piezas usar.
+- **Reutilización real:** el Ensamblador arma un proyecto (.zip) con solo los conectores aprobados, sus
+  paquetes npm y el texto completo de cada licencia; la versión publicada también carga solo lo aprobado.
+- **Modo personal/comercial:** hecho (selector en el inicio + reglas en `motor/revisor.py`). Emma ya no
+  necesita hacer ese PR; queda para ella la revisión de seguridad.
+- **Límites:** tope de tokens por proyecto y por llamada, y de proyectos por visitante.
+- **Verificador:** 6 comprobaciones, incluida instalar y compilar el .zip. Probado con un paquete saboteado:
+  detecta las cuatro trampas.
+- **Falta:** probar con el modelo real (no hay clave todavía).
+
 ## 1. Decisiones que hay que cerrar YA
 
 | # | Decisión | Recomendación | Cierra | Hora límite |
