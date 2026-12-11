@@ -110,6 +110,16 @@ Herramientas: `buscar_proyectos`, `analizar_repositorio`, `consultar_licencia`, 
 - Las credenciales solo viven en variables de entorno del backend y nunca se envían a los modelos.
 - Tope de tokens por proyecto y por llamada, y de proyectos por visitante.
 
+## Historial de estrellas
+
+<a href="https://www.star-history.com/#felipevillamil200/openmeld&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=felipevillamil200/openmeld&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=felipevillamil200/openmeld&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=felipevillamil200/openmeld&type=Date" />
+  </picture>
+</a>
+
 ## Equipo
 
 Felvill · Emma [MIAU] · EmerPG · EEY TM
