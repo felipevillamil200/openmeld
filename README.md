@@ -10,6 +10,9 @@
 - **Decisiones de arquitectura (ADRs):** [docs/adr/](docs/adr/)
 - **Plan y requerimientos históricos:** [docs/historial/](docs/historial/)
 
+> **Para consumir la API:** [docs/API.md](docs/API.md) (y `/docs` en el servidor).
+> **Para ponerla en línea:** [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) (Render + Supabase + Vercel).
+
 ## Cómo funciona
 
 ```
