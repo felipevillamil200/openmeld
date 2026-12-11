@@ -1,0 +1,22 @@
+# OpenForge AI en local con un solo comando: docker compose up --build
+# Web: http://localhost:5173 · API: http://localhost:8000
+# Idea tomada del esqueleto de Emerson (openforge-ai).
+services:
+  backend:
+    build: ./backend
+    ports: ["8000:8000"]
+    env_file:
+      - path: ./backend/.env
+        required: false
+    volumes:
+      - openforge-datos:/app/data
+
+  frontend:
+    build: ./frontend
+    ports: ["5173:5173"]
+    environment:
+      VITE_PROXY_API: http://backend:8000
+    depends_on: [backend]
+
+volumes:
+  openforge-datos:

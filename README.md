@@ -66,6 +66,8 @@ npm install
 npm run dev                     # http://localhost:5173
 ```
 
+Con Docker, todo junto: `docker compose up --build` (web en :5173, API en :8000).
+
 Pon un `GITHUB_TOKEN` en el `.env` para no chocar con el límite de 60 consultas por hora.
 **Nunca subas el `.env`.**
 
