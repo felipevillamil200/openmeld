@@ -1,0 +1,17 @@
+.om-site-header,.om-site-footer{font-family:'Geist Variable',system-ui,sans-serif;background:var(--background);color:var(--foreground)}
+.om-site-header a,.om-site-footer a{color:inherit;text-decoration:none}
+.om-site-header a:focus-visible,.om-site-footer a:focus-visible{outline:2px solid var(--ring);outline-offset:3px;border-radius:6px}
+.om-site-header .oml-cta{color:var(--primary-foreground);height:44px;padding-inline:19px;border-radius:9px;gap:12px;font-size:14px}
+.om-site-nav{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--muted-foreground)}
+.om-site-nav a{display:flex;align-items:center;gap:5px;padding:8px 12px;border-radius:8px;white-space:nowrap}
+.om-site-nav a:hover{background:var(--muted);color:var(--foreground)}
+.om-site-nav .om-site-active{background:var(--primary);color:var(--primary-foreground)}
+.om-site-nav .om-site-active:hover{background:var(--primary);color:var(--primary-foreground)}
+.om-site-footer>.om-footer-grid{display:grid;grid-template-columns:1.5fr repeat(3,1fr);align-items:start;gap:24px;padding-block:38px}
+.om-site-footer .om-footer-brand,.om-site-footer .om-footer-column{display:flex;flex-direction:column;gap:9px}
+.om-site-footer .om-footer-brand p{margin:0;line-height:1.6}
+.om-site-footer .om-footer-column strong{color:var(--foreground);margin-bottom:4px;font-size:13px}
+.om-site-footer .om-footer-column a:hover{text-decoration:underline;text-underline-offset:3px}
+.om-site-footer>.om-footer-bottom{border-top:1px solid var(--border);padding-block:17px;font-size:11px}
+@media(max-width:760px){.om-site-header .oml-nav{height:auto;min-height:64px;display:grid;grid-template-columns:1fr auto;gap:10px;padding-block:10px 8px}.om-site-header .oml-cta{height:38px;padding-inline:12px;grid-column:2;grid-row:1}.om-site-nav{grid-column:1/-1;grid-row:2;justify-content:space-between;gap:2px}.om-site-nav a{padding:7px 8px;font-size:12px}.om-site-nav .om-site-github{display:none}.om-site-footer>.om-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 18px}.om-site-footer>.om-footer-bottom{flex-direction:row;gap:8px}}
+@media(max-width:340px){.om-site-nav a{padding-inline:5px;font-size:11px}}

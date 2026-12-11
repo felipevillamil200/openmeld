@@ -1,13 +1,14 @@
-# OpenForge AI
+# OpenMeld
 
-**De una idea a una aplicación que funciona.** Describes tu negocio y un equipo de agentes busca en GitHub
-un proyecto open source **completo**, revisa su licencia, lo adapta a ti, lo instala y construye en un
-entorno aislado, lo revisa con herramientas reales y te entrega una vista previa, un informe de
-validación y el código (.zip).
+> Describe la herramienta o el negocio digital que quieres crear. Nuestros agentes de IA buscan proyectos de código abierto, los combinan y los convierten en una aplicación funcional y personalizada, que puedes usar o comercializar según sus licencias, sin necesidad de saber programar.
 
-MVP del Deskathon 2026: **tiendas en línea para pequeños negocios** (ej. *SportZone*, tienda deportiva).
-El plan completo está en el documento maestro del equipo; el estado de cada parte, en
-[docs/ESTADO.md](docs/ESTADO.md).
+**De una idea a una aplicación que funciona.** Un equipo de agentes busca en GitHub proyectos open source, revisa su licencia, los adapta a ti, los instala y construye en un entorno aislado, los revisa con herramientas reales y te entrega una vista previa, un informe de validación y el código (`.zip`).
+
+- **MVP del Deskathon 2026:** tiendas en línea para pequeños negocios (ej. *SportZone*, tienda deportiva).
+- **Mapa del proyecto para agentes y equipo:** [AGENTS.md](AGENTS.md)
+- **Estado actual:** [docs/ESTADO.md](docs/ESTADO.md)
+- **Decisiones de arquitectura (ADRs):** [docs/adr/](docs/adr/)
+- **Plan y requerimientos históricos:** [docs/historial/](docs/historial/)
 
 ## Cómo funciona
 
@@ -44,7 +45,9 @@ cambios del modelo, el Tester los revierte y reconstruye con cambios por reglas.
 | `backend/app/despliegue/` | Deployment Manager: Vercel (Render y Netlify pendientes) |
 | `backend/mcp_server.py` | Servidor MCP para Deska con 8 herramientas |
 | `supabase/schema.sql` | Esquema de las 8 tablas (diseñado, aún no conectado) |
-| `frontend/` | Web en React + Vite + TypeScript |
+| `frontend/` | Web en React + Vite + TypeScript + Tailwind CSS v4 + shadcn/ui |
+| `AGENTS.md` · `CLAUDE.md` · `.agents/rules/` | Mapa del proyecto y reglas modulares para agentes de IA |
+| `docs/` | Estado (`ESTADO.md`), propuesta, ADRs (`adr/`), diseño UI (`ui/`) y guías (`guias/`) |
 
 ## Correrlo en tu máquina
 
