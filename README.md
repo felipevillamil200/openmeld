@@ -1,126 +1,109 @@
-# openmeld
-Una plataforma impulsada por agentes de IA que descubre, evalúa y ensambla repositorios de código abierto para crear productos de software funcionales, personalizados y comercializables según sus licencias, sin necesidad de programar ni reinventar lo que ya existe.
+# OpenForge AI
 
-**Primer caso (Deskathon 2026): invitaciones interactivas** con confirmación de asistencia y
-recordatorios. Describe tu evento y seis agentes la arman, revisan licencias, la publican y después
-persiguen a los invitados que no han confirmado.
+**De una idea a una aplicación que funciona.** Describes tu negocio y un equipo de agentes busca en GitHub
+un proyecto open source **completo**, revisa su licencia, lo adapta a ti, lo instala y construye en un
+entorno aislado, lo revisa con herramientas reales y te entrega una vista previa, un informe de
+validación y el código (.zip).
 
-Requerimientos, alcance y reparto: [docs/REQUERIMIENTOS.md](docs/REQUERIMIENTOS.md).
+MVP del Deskathon 2026: **tiendas en línea para pequeños negocios** (ej. *SportZone*, tienda deportiva).
+El plan completo está en el documento maestro del equipo; el estado de cada parte, en
+[docs/ESTADO.md](docs/ESTADO.md).
 
 ## Cómo funciona
 
 ```
-Descripción + uso (personal/comercial)
-  │
-  ├─ Fase 1 ─► Intérprete ─► Buscador ─────────► Revisor ───────────► TÚ APRUEBAS
-  │            elige el kit   piezas del catálogo  licencias según el    qué piezas usar
-  │            y entiende     + datos vivos de     uso (reglas fijas)    (las excluidas
-  │                           GitHub                                     no se pueden)
-  └─ Fase 2 ─► Diseñador ─► Ensamblador ──────────► Publicador ─► Verificador
-               textos        proyecto con SOLO las    URL pública   la URL responde, solo
-                             piezas aprobadas + sus                 lo aprobado en el código,
-                             licencias completas (.zip)             licencias, y que compila
-Panel del anfitrión ──► Perseguidor: un recordatorio por invitado pendiente (enlace de WhatsApp)
+Descripción ─► Entrevistador ─► TÚ RESPONDES ─► Entrevistador ─► Investigador ─► Evaluador ─► TÚ ELIGES
+                 preguntas                        requisitos      búsqueda real    licencia,      la base
+                                                  estructurados   en GitHub        construcción,
+                                                                                   mantenimiento,
+                                                                                   riesgos
+           ─► Adaptador ─────────► Motor de validación ──────────────► Tester ──────────► Entrega
+              copia del repo,       npm install --ignore-scripts,      interpreta,         vista previa,
+              cambios «buscar →     ESLint, build, npm audit,          propone             informe y .zip
+              reemplazar» seguros   Semgrep/Trivy*, npm test, humo     correcciones
 ```
 
-**Motor y kits.** El motor (`backend/app/motor/`) no sabe de invitaciones: orquesta agentes, revisa
-licencias, ensambla, verifica y controla el gasto. Cada tipo de producto es un **kit**
-(`backend/app/kits/<id>/`) con su catálogo de piezas, sus agentes propios y la plantilla del proyecto.
-Hoy existe el kit **Invitaciones**; si alguien pide algo que ningún kit arma, los agentes lo dicen.
+\* Semgrep y Trivy corren si están instalados en el servidor; si no, el informe dice «omitida», nunca
+«superada».
 
-**Reutilización real.** Cada pieza del catálogo trae un **conector** (el archivo que la integra) y su
-paquete npm. El Ensamblador copia solo los conectores aprobados, los importa en `src/piezas.js`, fija
-sus versiones en `package.json` y copia el texto completo de cada licencia desde GitHub a
-`THIRD_PARTY_LICENSES.md`. La versión publicada también carga solo lo aprobado.
+**La IA razona; las herramientas comprueban.** Qué base se puede usar lo deciden reglas fijas
+(licencia, que construya, tamaño); el modelo solo explica y propone. Si la construcción falla tras los
+cambios del modelo, el Tester los revierte y reconstruye con cambios por reglas.
+
+## Estructura
 
 | Carpeta | Qué hay |
 |---|---|
-| `backend/app/motor/` | Motor universal: orquestador, Revisor, Ensamblador, Verificador, GitHub, modelo y presupuesto |
-| `backend/app/kits/invitaciones/` | Kit de invitaciones: catálogo, agentes propios y `plantilla/` del proyecto entregable |
-| `backend/app/kits/invitaciones/plantilla/src/conectores/` | Un conector por pieza de código abierto |
-| `frontend/` | Web en React + Vite: inicio, progreso en vivo, invitación y panel |
-| `frontend/public/models/` | Modelos 3D (`.glb`) de cada plantilla |
-| `deska-panel/` | Panel para Deska (pendiente) |
-| `docs/` | Requerimientos |
+| `backend/app/orquestador.py` | Orquestador: las tres fases y los puntos donde decide el usuario |
+| `backend/app/agentes/` | Entrevistador, Investigador, Evaluador, Adaptador, Tester |
+| `backend/app/ia/` | AI Provider Manager: proveedor por tarea, tope de tokens, modo de prueba. Claude implementado; OpenAI y Gemini pendientes |
+| `backend/app/validacion/` | Motor de validación y ejecución aislada (Docker si existe; si no, proceso local con entorno limpio) |
+| `backend/app/herramientas/` | GitHub (búsqueda, descarga, licencias) y reglas de licencias |
+| `backend/app/categorias/` | Lo que cambia por tipo de app (hoy `tiendas.json`): búsquedas, riesgos, archivos a adaptar |
+| `backend/app/despliegue/` | Deployment Manager (Vercel, Render, Netlify: pendientes) |
+| `backend/mcp_server.py` | Servidor MCP para Deska con 8 herramientas |
+| `supabase/schema.sql` | Esquema de las 8 tablas (diseñado, aún no conectado) |
+| `frontend/` | Web en React + Vite + TypeScript |
 
-## Correr en local
+## Correrlo en tu máquina
 
-Requisitos: Python 3.11+ y Node 20+.
+Necesitas Python 3.11+ y Node 20+.
 
-**1. API** (en una terminal):
-
-```powershell
+```bash
+# API
 cd backend
-py -m venv .venv
-.venv\Scripts\activate
+python -m venv .venv
+.venv\Scripts\activate          # Windows  (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-copy .env.example .env
+cp .env.example .env            # sin ANTHROPIC_API_KEY corre en modo de prueba
 uvicorn app.main:app --reload --port 8000
-```
 
-Sin `ANTHROPIC_API_KEY` en `.env`, los agentes corren en **modo de prueba** (respuestas fijas, sin
-gastar). Con la clave, usan el modelo de `OPENMELD_MODEL`. Revisa `http://127.0.0.1:8000/api/health`.
-
-**2. Web** (en otra terminal):
-
-```powershell
+# Web (otra terminal)
 cd frontend
 npm install
-npm run dev
+npm run dev                     # http://localhost:5173
 ```
 
-Abre `http://localhost:5173`, elige un ejemplo y toca **Ármalo**.
+Pon un `GITHUB_TOKEN` en el `.env` para no chocar con el límite de 60 consultas por hora.
+**Nunca subas el `.env`.**
+
+### Servidor MCP
+
+```bash
+cd backend
+python mcp_server.py                   # stdio
+python mcp_server.py streamable-http   # http://localhost:8001/mcp
+```
+
+Herramientas: `buscar_proyectos`, `analizar_repositorio`, `consultar_licencia`, `iniciar_construccion`,
+`responder_entrevista`, `aprobar_repositorio`, `consultar_estado`, `obtener_resultado_pruebas`.
 
 ## API
 
-| Método | Ruta | Para qué |
+| Método | Ruta | Qué hace |
 |---|---|---|
-| POST | `/api/projects` | Crea un proyecto y lanza la fase 1 (`{descripcion, modo}`) |
-| POST | `/api/projects/{id}/approve` | El usuario aprueba piezas y lanza la fase 2 (`{repos: [...]}`) |
-| GET | `/api/projects/{id}/entrega.zip` | Descarga el proyecto armado |
+| GET | `/api/health` | Proveedores de IA, aislamiento, hosting y categorías |
+| POST | `/api/projects` | Crea un proyecto (`{descripcion, modo}`) y arranca la entrevista |
+| GET | `/api/projects/{id}` | Estado completo |
 | GET | `/api/projects/{id}/events` | Progreso en vivo (SSE) |
-| GET | `/api/projects/{id}/panel` | Panel del anfitrión: invitados y totales |
-| POST | `/api/projects/{id}/guests` | Agrega invitados (`{invitados: [{nombre, telefono}]}`) |
-| PATCH | `/api/projects/{id}/invitation` | Completa fecha, hora o lugar |
-| POST | `/api/projects/{id}/reminders` | El Perseguidor prepara recordatorios |
-| GET | `/api/invitations/{slug}` | Datos públicos de la invitación (sin la lista de invitados) |
-| POST | `/api/invitations/{slug}/rsvp` | Un invitado confirma |
+| POST | `/api/projects/{id}/answers` | Respuestas a la entrevista (`{respuestas: {id: texto}}`) |
+| POST | `/api/projects/{id}/approve` | Elige la base (`{repo}`); las excluidas dan 422 |
+| GET | `/api/projects/{id}/report` | Informe de validación |
+| GET | `/api/projects/{id}/entrega.zip` | Código adaptado + `OPENFORGE_REPORTE.md` |
+| POST | `/api/projects/{id}/deploy` | Despliegue (501 hasta tener el conector de Vercel) |
+| GET | `/preview/{id}/` | Vista previa de la app construida |
+| GET | `/api/github/search?q=` · `/api/github/repo/{o}/{n}` · `/api/github/license/{o}/{n}` | Herramientas sueltas |
 
-El `id` del proyecto es la llave del panel: es largo y aleatorio, no se comparte con los invitados.
+## Seguridad
 
-## Límites
+- El código de terceros se instala con `--ignore-scripts` y corre sin las claves del servidor, con
+  tiempo límite (y en contenedor con CPU/memoria/red limitadas cuando hay Docker).
+- El Adaptador solo edita `src/` e `index.html`; nunca `package.json`, lockfiles, configuración ni CI, y
+  rechaza reemplazos que agreguen scripts, URLs, `eval` o acceso a cookies/almacenamiento.
+- El .zip se extrae verificando que ninguna ruta salga de la carpeta de trabajo.
+- Las credenciales solo viven en variables de entorno del backend y nunca se envían a los modelos.
+- Tope de tokens por proyecto y por llamada, y de proyectos por visitante.
 
-- **Tokens:** cada proyecto tiene un tope (`OPENMELD_TOKENS_POR_PROYECTO`, 60 000 por defecto) y cada
-  llamada otro (`OPENMELD_TOKENS_POR_LLAMADA`). Al llegar al tope, los agentes usan su respaldo y el
-  producto se entrega igual. El gasto se ve en la pantalla de entrega y en `openmeld.json`.
-- **Proyectos:** máximo `OPENMELD_PROYECTOS_POR_HORA` por visitante.
-- **Licencias:** reglas fijas en `motor/revisor.py`; el modelo no decide qué se puede usar.
+## Equipo
 
-## Agregar un kit nuevo
-
-1. Copia `backend/app/kits/invitaciones/` con otro nombre.
-2. Escribe su `catalogo.json` (cada pieza con `repo`, `licencia_conocida`, `npm` y `conector`) y un
-   conector por pieza en `plantilla/src/conectores/`.
-3. Implementa los métodos de `Kit` (ver `motor/kit.py`) y regístralo en `motor/registro.py`.
-
-## Desplegar
-
-- **API en Railway:** raíz `backend/`, comando
-  `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Variables: las de `.env.example`, con
-  `PUBLIC_URL` = URL de la web, `API_URL` = URL pública de la API y `CORS_ORIGINS` = URL de la web.
-  Los datos viven en `backend/data/db.json`: en Railway, monta un volumen ahí o pásalo a Supabase
-  (todo el acceso a datos está en `app/store.py`).
-- **Web en Vercel:** raíz `frontend/`, variable `VITE_API_URL` = URL de la API. Agrega una regla
-  para que todas las rutas sirvan `index.html` (rutas de React).
-
-## Piezas de código abierto que usa
-
-| Pieza | Licencia | Para qué |
-|---|---|---|
-| [google/model-viewer](https://github.com/google/model-viewer) | Apache-2.0 | Modelo 3D animado |
-| [catdad/canvas-confetti](https://github.com/catdad/canvas-confetti) | ISC | Confeti al confirmar |
-| [soldair/node-qrcode](https://github.com/soldair/node-qrcode) | MIT | Pase QR |
-
-El catálogo también tiene [immich-app/immich](https://github.com/immich-app/immich) (AGPL-3.0) para
-álbumes de fotos: el Revisor lo excluye porque su licencia obligaría a liberar el código al publicar
-en internet. Así se ve en la demo que el Revisor sí decide.
+Felvill · Emma [MIAU] · EmerPG · EEY TM

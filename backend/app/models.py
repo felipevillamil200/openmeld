@@ -1,31 +1,21 @@
-"""Modelos de datos compartidos por la API y los agentes."""
+"""Cuerpos de las peticiones a la API."""
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-class NewProject(BaseModel):
+
+class NuevoProyecto(BaseModel):
     descripcion: str = Field(min_length=10, max_length=2000)
     modo: Literal["personal", "comercial"] = "comercial"
 
 
-class Aprobacion(BaseModel):
-    """Los repos que el usuario aprueba para armar su producto."""
-
-    repos: list[str] = Field(min_length=1, max_length=20)
+class Respuestas(BaseModel):
+    respuestas: dict[str, str] = Field(max_length=10)
 
 
-class GuestIn(BaseModel):
-    nombre: str = Field(min_length=1, max_length=80)
-    telefono: str | None = Field(default=None, max_length=20)
+class Eleccion(BaseModel):
+    repo: str = Field(pattern=r"^[\w.-]+/[\w.-]+$")
 
 
-class GuestsIn(BaseModel):
-    invitados: list[GuestIn] = Field(max_length=500)
-
-
-class RsvpIn(BaseModel):
-    nombre: str = Field(min_length=1, max_length=80)
-    asistira: bool
-    acompanantes: int = Field(default=0, ge=0, le=10)
-    restricciones: str | None = Field(default=None, max_length=200)
-    guest_id: str | None = None
+class Despliegue(BaseModel):
+    proveedor: Literal["vercel", "render", "netlify"] = "vercel"

@@ -1,4 +1,4 @@
-"""Agente Revisor: decide qué piezas se pueden usar según su licencia y el uso que se les dará.
+"""Reglas de licencias: decide qué repositorios se pueden usar según su licencia y el uso que se les dará.
 
 Reglas deterministas (no las decide el modelo): así el resultado es explicable y no se inventa.
 

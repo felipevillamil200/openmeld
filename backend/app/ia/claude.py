@@ -1,0 +1,56 @@
+"""Proveedor Claude (Anthropic): el único conector de IA implementado por ahora.
+
+Usa salidas estructuradas (`messages.parse` con un esquema Pydantic) y el respaldo del servidor: si
+el modelo declina una petición, la API la reintenta con otro modelo (`fallbacks: "default"`).
+"""
+import os
+from typing import TypeVar
+
+from pydantic import BaseModel
+
+T = TypeVar("T", bound=BaseModel)
+
+ID = "claude"
+NOMBRE = "Claude (Anthropic)"
+MODELO = os.getenv("OPENFORGE_MODELO_CLAUDE", "claude-opus-5-5")
+
+_client = None
+
+
+def conectado() -> bool:
+    # El SDK también acepta el inicio de sesión de `ant auth login`; la clave es la forma más común.
+    return bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"))
+
+
+def _get_client():
+    global _client
+    if _client is None:
+        import anthropic
+
+        _client = anthropic.AsyncAnthropic()
+    return _client
+
+
+async def estructurado(system: str, prompt: str, schema: type[T], max_tokens: int):
+    """Devuelve (objeto, tokens_entrada, tokens_salida). Lanza RuntimeError si no hay respuesta útil."""
+    import anthropic
+
+    extra = {}
+    if os.getenv("OPENFORGE_RESPALDO_SERVIDOR", "1") == "1":
+        extra = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+    try:
+        r = await _get_client().beta.messages.parse(
+            model=MODELO,
+            max_tokens=max_tokens,
+            system=system,
+            messages=[{"role": "user", "content": prompt}],
+            output_format=schema,
+            **extra,
+        )
+    except anthropic.APIStatusError as exc:
+        raise RuntimeError(f"error del modelo ({exc.status_code})") from exc
+    except anthropic.APIConnectionError as exc:
+        raise RuntimeError("sin conexión con el modelo") from exc
+    if r.stop_reason == "refusal" or r.parsed_output is None:
+        raise RuntimeError(f"respuesta no utilizable ({r.stop_reason})")
+    return r.parsed_output, r.usage.input_tokens, r.usage.output_tokens

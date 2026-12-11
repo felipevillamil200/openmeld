@@ -1,0 +1,29 @@
+{
+  "id": "tiendas",
+  "nombre": "Tiendas en línea",
+  "que_arma": "una tienda en línea para un pequeño negocio",
+  "palabras": ["tienda", "ecommerce", "e-commerce", "vender", "venta", "ventas", "catálogo", "catalogo",
+               "productos", "shop", "store", "carrito", "negocio"],
+  "busquedas": [
+    "ecommerce react vite in:name,description,topics",
+    "online store react typescript in:name,description,topics",
+    "shopping cart react tailwind in:name,description,topics"
+  ],
+  "calificadores": "stars:>=20 archived:false size:<60000",
+  "bases_verificadas": ["alim1496/simple-react-ecommerce"],
+  "archivos_prioritarios": ["index.html", "navbar", "header", "hero", "banner", "footer", "home", "app"],
+  "riesgos_dependencias": {
+    "prisma": "necesita una base de datos",
+    "@prisma/client": "necesita una base de datos",
+    "mongoose": "necesita MongoDB",
+    "pg": "necesita PostgreSQL",
+    "mysql2": "necesita MySQL",
+    "stripe": "procesa pagos (fuera del MVP)",
+    "@stripe/stripe-js": "procesa pagos (fuera del MVP)",
+    "firebase": "necesita una cuenta de Firebase",
+    "@supabase/supabase-js": "necesita una cuenta de Supabase",
+    "next-auth": "necesita configurar autenticación",
+    "@shopify/hydrogen-react": "necesita una cuenta de Shopify"
+  },
+  "fuera_de_alcance": ["pagos reales", "cuentas de usuario reales", "inventario con base de datos"]
+}

@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-DATA_FILE = Path(os.getenv("OPENMELD_DATA", Path(__file__).resolve().parent.parent / "data" / "db.json"))
+DATA_FILE = Path(os.getenv("OPENFORGE_DATA", Path(__file__).resolve().parent.parent / "data" / "db.json"))
 
 _lock = asyncio.Lock()
 _db: dict[str, Any] = {"projects": {}, "slugs": {}}

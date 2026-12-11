@@ -3,27 +3,34 @@ import { useNavigate } from "react-router-dom";
 import { api, type Modo } from "../api";
 
 const EJEMPLOS = [
-  "Quiero la invitación para los XV de mi hermana Sofía, el 14 de febrero a las 7 pm en el Salón Jardín Real, Guadalajara. Tema: noche de estrellas, colores azul marino y dorado. Queremos un álbum para las fotos de los invitados.",
-  "Boda de Ana y Luis el 3 de mayo de 2027 a las 5:30 pm en la Hacienda San Gabriel, Tlaquepaque. Algo de jardín, con flores rosas y verde.",
-  "Cumpleaños de Mateo, cumple 6, tema dinosaurios, el 20 de diciembre a las 4 pm en la Terraza Los Pinos, Zapopan.",
+  "Quiero una tienda en línea para mi negocio de artículos deportivos llamado SportZone.",
+  "Vendo café de altura de Huehuetenango y quiero una tienda para venderlo en línea.",
+  "Tengo una papelería y quiero un catálogo de productos con carrito.",
+];
+
+const PASOS = [
+  ["Entrevista", "Te pregunta lo que necesita saber"],
+  ["Investiga", "Busca proyectos open source completos en GitHub"],
+  ["Evalúa", "Compara licencia, mantenimiento y riesgos"],
+  ["Tú eliges", "Apruebas la base que se adapta"],
+  ["Adapta", "Cambia marca, textos y colores"],
+  ["Valida", "Instala, construye y revisa con herramientas reales"],
 ];
 
 export default function Inicio() {
-  const [texto, setTexto] = useState("");
+  const [descripcion, setDescripcion] = useState("");
   const [modo, setModo] = useState<Modo>("comercial");
   const [enviando, setEnviando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const navegar = useNavigate();
+  const [error, setError] = useState("");
+  const ir = useNavigate();
 
-  async function armar(e: React.FormEvent) {
+  async function empezar(e: React.FormEvent) {
     e.preventDefault();
     setEnviando(true);
-    setError(null);
+    setError("");
     try {
-      const { id } = await api.crearProyecto(texto, modo);
-      const guardados = JSON.parse(localStorage.getItem("openmeld:proyectos") ?? "[]");
-      localStorage.setItem("openmeld:proyectos", JSON.stringify([id, ...guardados].slice(0, 20)));
-      navegar(`/proyecto/${id}`);
+      const { id } = await api.crear(descripcion, modo);
+      ir(`/proyecto/${id}`);
     } catch (err) {
       setError((err as Error).message);
       setEnviando(false);
@@ -32,50 +39,41 @@ export default function Inicio() {
 
   return (
     <main className="app inicio">
-      <header className="marca">OpenMeld</header>
-      <h1>Cuéntanos tu evento.<br />Nuestros agentes lo arman.</h1>
+      <header className="marca">OpenForge AI</header>
+      <h1>De una idea a una aplicación que funciona.</h1>
       <p className="lead">
-        Describe lo que necesitas. Los agentes buscan piezas de código abierto en GitHub, revisan sus
-        licencias, tú apruebas cuáles usar y ellos las unen en un producto que funciona. Hoy arman
-        invitaciones interactivas con confirmación de asistencia y recordatorios por WhatsApp.
+        Describe tu negocio. Nuestros agentes encuentran un proyecto open source completo, lo adaptan a ti, lo
+        construyen y te muestran qué pruebas pasó.
       </p>
 
-      <form onSubmit={armar} className="tarjeta">
-        <label htmlFor="desc">¿Qué celebras?</label>
-        <textarea
-          id="desc"
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          placeholder="Quién, qué celebran, cuándo, dónde y cómo te lo imaginas…"
-          rows={5}
-          minLength={10}
-          required
-        />
+      <form className="tarjeta" onSubmit={empezar}>
+        <label htmlFor="desc">¿Qué necesitas?</label>
+        <textarea id="desc" rows={4} value={descripcion} onChange={(e) => setDescripcion(e.target.value)}
+          placeholder="Ej.: una tienda en línea para mi negocio de…" />
         <div className="ejemplos">
-          {EJEMPLOS.map((ej, i) => (
-            <button type="button" key={i} className="chip" onClick={() => setTexto(ej)}>
-              {["XV años", "Boda", "Cumpleaños"][i]}
-            </button>
+          {EJEMPLOS.map((t) => (
+            <button type="button" className="chip" key={t} onClick={() => setDescripcion(t)}>{t.split(" ").slice(0, 6).join(" ")}…</button>
           ))}
         </div>
         <fieldset className="modo">
-          <legend>¿Para qué lo vas a usar?</legend>
-          <label className={modo === "comercial" ? "activo" : ""}>
-            <input type="radio" name="modo" checked={modo === "comercial"} onChange={() => setModo("comercial")} />
-            <b>Uso comercial</b>
-            <small>Lo vas a vender o cobrar: solo piezas con licencias que lo permiten.</small>
-          </label>
-          <label className={modo === "personal" ? "activo" : ""}>
-            <input type="radio" name="modo" checked={modo === "personal"} onChange={() => setModo("personal")} />
-            <b>Uso personal</b>
-            <small>Solo para ti o tu familia: se permiten más piezas, con aviso.</small>
-          </label>
+          <legend>¿Cómo la vas a usar?</legend>
+          {(["comercial", "personal"] as Modo[]).map((m) => (
+            <label key={m} className={modo === m ? "activo" : ""}>
+              <input type="radio" name="modo" checked={modo === m} onChange={() => setModo(m)} />
+              <strong>{m === "comercial" ? "Para vender" : "Uso personal"}</strong>
+              <small>{m === "comercial" ? "Solo licencias que permiten negocio" : "Acepta más licencias, con aviso"}</small>
+            </label>
+          ))}
         </fieldset>
-        {error && <p className="error">{error}</p>}
-        <button className="primario" disabled={enviando || texto.trim().length < 10}>
-          {enviando ? "Llamando a los agentes…" : "Ármalo"}
+        <button className="primario" disabled={descripcion.trim().length < 10 || enviando}>
+          {enviando ? "Empezando…" : "Empezar"}
         </button>
+        {error && <p className="error">{error}</p>}
       </form>
+
+      <ol className="pasos">
+        {PASOS.map(([t, d]) => <li key={t}><strong>{t}</strong><span>{d}</span></li>)}
+      </ol>
     </main>
   );
 }

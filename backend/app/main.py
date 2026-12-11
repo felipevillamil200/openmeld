@@ -1,4 +1,4 @@
-"""API de OpenMeld."""
+"""API de OpenForge AI."""
 import asyncio
 import json
 import os
@@ -14,28 +14,19 @@ load_dotenv()
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
-from pydantic import BaseModel  # noqa: E402
 
-from . import store  # noqa: E402
-from .kits.invitaciones import perseguidor  # noqa: E402
-from .motor import llm, pipeline  # noqa: E402
-from .motor.registro import KITS  # noqa: E402
-from .models import Aprobacion, GuestsIn, NewProject, RsvpIn  # noqa: E402
+from . import categorias, despliegue, ia, orquestador, store  # noqa: E402
+from .herramientas import github, licencias  # noqa: E402
+from .models import Despliegue, Eleccion, NuevoProyecto, Respuestas  # noqa: E402
+from .validacion import sandbox  # noqa: E402
 
-PUBLIC_URL = os.getenv("PUBLIC_URL", "http://localhost:5173")  # dónde vive la web
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")  # cómo se llama la API a sí misma
+PROYECTOS_POR_HORA = int(os.getenv("OPENFORGE_PROYECTOS_POR_HORA", "10"))
 
-app = FastAPI(title="OpenMeld")
-PROYECTOS_POR_HORA = int(os.getenv("OPENMELD_PROYECTOS_POR_HORA", "20"))  # por visitante (IP)
-
-# Sin cookies ni sesiones: la llave del panel va en la ruta, así que abrir CORS no expone nada y
-# permite que el proyecto entregado (.zip) y el panel de Deska llamen a la API desde otro dominio.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",")],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app = FastAPI(title="OpenForge AI")
+# Sin cookies ni sesiones: el id del proyecto (aleatorio) es la llave. Abrir CORS no expone nada más.
+app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",")],
+                   allow_methods=["*"], allow_headers=["*"])
 store.load()
 
 
@@ -44,24 +35,17 @@ def _ahora() -> str:
 
 
 def _proyecto(pid: str) -> dict:
-    project = store.get_project(pid)
-    if not project:
+    p = store.get_project(pid)
+    if not p:
         raise HTTPException(404, "Proyecto no encontrado")
-    return project
-
-
-@app.get("/api/health")
-def health():
-    return {"ok": True, "modo_prueba": llm.mock_mode(), "modelo": llm.MODEL,
-            "tope_tokens_por_proyecto": llm.TOPE_POR_PROYECTO,
-            "kits": [{"id": k.id, "nombre": k.nombre, "que_arma": k.que_arma} for k in KITS]}
+    return p
 
 
 _creados: dict[str, deque] = defaultdict(deque)
 
 
 def _limitar(request: Request) -> None:
-    """Cada proyecto gasta modelo: tope de proyectos por visitante y por hora."""
+    """Cada proyecto gasta IA y construye código: tope por visitante y por hora."""
     ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "?")
     ahora, cola = time.monotonic(), _creados[ip]
     while cola and ahora - cola[0] > 3600:
@@ -71,51 +55,56 @@ def _limitar(request: Request) -> None:
     cola.append(ahora)
 
 
-# --- Anfitrión -----------------------------------------------------------------------------------
+@app.get("/api/health")
+def health():
+    return {"ok": True, "ia": ia.estado(), "aislamiento": sandbox.descripcion(), "hosting": despliegue.estado(),
+            "categorias": [{"id": c["id"], "nombre": c["nombre"]} for c in categorias.CATEGORIAS.values()]}
+
+
+# --- Flujo del proyecto ----------------------------------------------------------------------------
 
 @app.post("/api/projects")
-async def crear_proyecto(body: NewProject, request: Request, tasks: BackgroundTasks):
+async def crear(body: NuevoProyecto, request: Request, tasks: BackgroundTasks):
     _limitar(request)
-    pid = secrets.token_urlsafe(16)  # también es la llave del panel: no se puede adivinar
-    await store.put_project({"id": pid, "descripcion": body.descripcion, "modo": body.modo,
-                             "status": "trabajando", "creado": _ahora(), "uso": llm.uso_nuevo(),
-                             "events": [], "guests": [], "rsvps": []})
-    tasks.add_task(pipeline.explorar, pid)
+    pid = secrets.token_urlsafe(12)
+    await store.put_project({"id": pid, "descripcion": body.descripcion, "modo": body.modo, "status": "trabajando",
+                             "creado": _ahora(), "uso": ia.uso_nuevo(), "events": []})
+    tasks.add_task(orquestador.entrevistar, pid)
     return {"id": pid}
 
 
 @app.get("/api/projects/{pid}")
-def ver_proyecto(pid: str):
+def ver(pid: str):
     p = _proyecto(pid)
-    datos = {k: p.get(k) for k in ("id", "descripcion", "modo", "kit", "status", "url", "slug", "invitation",
-                                   "events", "verificacion", "uso")}
-    datos["candidatas"] = [pipeline._ficha(c) for c in p.get("candidatas", [])]
-    datos["entrega"] = pipeline.ruta_entrega(pid).exists()
-    return datos
+    return {**{k: v for k, v in p.items() if k != "events"}, "events": p["events"],
+            "entrega": orquestador.ruta_entrega(pid).exists()}
 
 
-@app.post("/api/projects/{pid}/approve")
-async def aprobar(pid: str, body: Aprobacion, tasks: BackgroundTasks):
-    """El usuario elige qué piezas usar; los agentes siguen con el armado."""
+@app.post("/api/projects/{pid}/answers")
+async def responder(pid: str, body: Respuestas, tasks: BackgroundTasks):
     p = _proyecto(pid)
-    if p["status"] != "esperando_aprobacion":
-        raise HTTPException(409, "Este proyecto no está esperando aprobación")
-    validas = {c["repo"] for c in p["candidatas"] if c["veredicto"] != "excluida"}
-    pedidas = set(body.repos)
-    if pedidas - validas:
-        raise HTTPException(422, f"No se pueden usar: {', '.join(sorted(pedidas - validas))}")
-    await store.update(pid, status="trabajando", aprobados=sorted(pedidas))
-    tasks.add_task(pipeline.armar, pid, sorted(pedidas), PUBLIC_URL, API_URL)
+    if p["status"] != "entrevista":
+        raise HTTPException(409, "Este proyecto no está esperando respuestas.")
+    await store.update(pid, status="trabajando")
+    tasks.add_task(orquestador.investigar, pid, {k[:40]: v[:500] for k, v in body.respuestas.items()})
     return {"ok": True}
 
 
-@app.get("/api/projects/{pid}/entrega.zip")
-def descargar_entrega(pid: str):
+@app.post("/api/projects/{pid}/approve")
+async def aprobar(pid: str, body: Eleccion, tasks: BackgroundTasks):
     p = _proyecto(pid)
-    ruta = pipeline.ruta_entrega(pid)
-    if not ruta.exists():
-        raise HTTPException(404, "El proyecto todavía no está armado")
-    return FileResponse(ruta, media_type="application/zip", filename=f"{p.get('slug') or 'openmeld'}.zip")
+    if p["status"] != "esperando_aprobacion":
+        raise HTTPException(409, "Este proyecto no está esperando tu elección.")
+    cand = next((c for c in p["candidatos"] if c["repo"] == body.repo), None)
+    if cand is None:
+        raise HTTPException(422, "Ese repositorio no está entre los candidatos evaluados.")
+    if cand["excluido"]:
+        raise HTTPException(422, f"{body.repo} no se puede usar: {cand['razon_exclusion']}")
+    await store.update(pid, status="trabajando", elegido=body.repo)
+    await store.add_event(pid, {"t": _ahora(), "agente": "Tú", "estado": "listo",
+                                "mensaje": f"Elegiste {body.repo}", "datos": None})
+    tasks.add_task(orquestador.construir, pid, body.repo, API_URL)
+    return {"ok": True}
 
 
 @app.get("/api/projects/{pid}/events")
@@ -125,127 +114,80 @@ async def eventos(pid: str, request: Request):
 
     async def stream():
         enviados = 0
-        while True:
-            if await request.is_disconnected():
-                return
+        while not await request.is_disconnected():
             p = store.get_project(pid)
             for ev in p["events"][enviados:]:
                 yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
             enviados = len(p["events"])
             if p["status"] != "trabajando":
-                yield f"event: fin\ndata: {json.dumps({'status': p['status'], 'url': p.get('url')})}\n\n"
+                yield f"event: fin\ndata: {json.dumps({'status': p['status']})}\n\n"
                 return
-            await asyncio.sleep(0.3)
+            await asyncio.sleep(0.4)
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-class InvitationPatch(BaseModel):
-    fecha: str | None = None
-    hora: str | None = None
-    lugar: str | None = None
-    direccion: str | None = None
-
-
-@app.patch("/api/projects/{pid}/invitation")
-async def editar_invitacion(pid: str, body: InvitationPatch):
+@app.get("/api/projects/{pid}/report")
+def informe(pid: str):
     p = _proyecto(pid)
-    if not p.get("invitation"):
-        raise HTTPException(409, "La invitación todavía no está lista")
-
-    def aplicar(project):
-        for k, v in body.model_dump(exclude_none=True).items():
-            project["invitation"]["evento"][k] = v
-        return project["invitation"]
-
-    return await store.mutate(pid, aplicar)
+    if p["status"] != "listo":
+        raise HTTPException(409, "El informe aún no está listo.")
+    return {k: p.get(k) for k in ("veredicto", "informe", "validacion", "adaptacion", "aislamiento", "base", "uso")}
 
 
-@app.post("/api/projects/{pid}/guests")
-async def agregar_invitados(pid: str, body: GuestsIn):
+@app.get("/api/projects/{pid}/entrega.zip")
+def entrega(pid: str):
     _proyecto(pid)
-
-    def aplicar(project):
-        for g in body.invitados:
-            project["guests"].append({"id": secrets.token_hex(4), "nombre": g.nombre.strip(),
-                                      "telefono": g.telefono})
-        return project["guests"]
-
-    return await store.mutate(pid, aplicar)
+    ruta = orquestador.ruta_entrega(pid)
+    if not ruta.exists():
+        raise HTTPException(404, "El proyecto todavía no está listo.")
+    return FileResponse(ruta, media_type="application/zip", filename=f"openforge-{pid[:8]}.zip")
 
 
-@app.get("/api/projects/{pid}/panel")
-def panel(pid: str):
-    p = _proyecto(pid)
-    por_invitado = {r["guest_id"]: r for r in p["rsvps"] if r.get("guest_id")}
-    invitados = []
-    for g in p["guests"]:
-        r = por_invitado.get(g["id"])
-        estado = "pendiente" if not r else ("confirmado" if r["asistira"] else "no_asiste")
-        invitados.append({**g, "estado": estado, "rsvp": r})
-    sueltas = [r for r in p["rsvps"] if not r.get("guest_id") or r["guest_id"] not in {g["id"] for g in p["guests"]}]
-    confirmadas = [r for r in p["rsvps"] if r["asistira"]]
-    return {
-        "titulo": (p.get("invitation") or {}).get("textos", {}).get("titulo"),
-        "url": p.get("url"),
-        "invitation": p.get("invitation"),
-        "invitados": invitados,
-        "respuestas_sin_lista": sueltas,
-        "totales": {
-            "invitados": len(p["guests"]),
-            "pendientes": sum(1 for i in invitados if i["estado"] == "pendiente"),
-            "confirmados": len(confirmadas),
-            "no_asisten": sum(1 for r in p["rsvps"] if not r["asistira"]),
-            "personas": sum(1 + r["acompanantes"] for r in confirmadas),
-            "restricciones": [f"{r['nombre']}: {r['restricciones']}" for r in confirmadas if r.get("restricciones")],
-        },
-    }
+@app.post("/api/projects/{pid}/deploy")
+async def desplegar(pid: str, body: Despliegue):
+    _proyecto(pid)
+    prov = despliegue.PROVEEDORES[body.proveedor]
+    if not prov.implementado:
+        raise HTTPException(501, f"El conector de {prov.nombre} está en camino. Por ahora descarga el .zip.")
+    raise HTTPException(501, "Despliegue no disponible.")
 
 
-@app.post("/api/projects/{pid}/reminders")
-async def recordatorios(pid: str):
-    p = _proyecto(pid)
-    if not p.get("url"):
-        raise HTTPException(409, "La invitación todavía no está lista")
-    respondieron = {r["guest_id"] for r in p["rsvps"] if r.get("guest_id")}
-    pendientes = [g for g in p["guests"] if g["id"] not in respondieron]
-    uso = p.get("uso") or llm.uso_nuevo()
-    with llm.presupuesto(uso):
-        lista, con_modelo = await perseguidor.run(p, pendientes, p["url"])
-    await store.update(pid, uso=uso)
-    return {"recordatorios": lista, "modo_prueba": not con_modelo, "uso": uso}
+@app.get("/preview/{pid}/{ruta:path}")
+def vista_previa(pid: str, ruta: str = ""):
+    """Sirve la aplicación construida. Rutas desconocidas → index.html (aplicaciones de una página)."""
+    raiz = orquestador.ruta_previa(pid).resolve()
+    if not (raiz / "index.html").exists():
+        raise HTTPException(404, "Sin vista previa")
+    archivo = (raiz / ruta).resolve()
+    if not archivo.is_relative_to(raiz) or not archivo.is_file():
+        archivo = raiz / "index.html"
+    return FileResponse(archivo)
 
 
-# --- Invitados (público) --------------------------------------------------------------------------
+# --- Herramientas sueltas (las usa también el servidor MCP) ----------------------------------------
 
-@app.get("/api/invitations/{slug}")
-def ver_invitacion(slug: str, g: str | None = None):
-    p = store.project_by_slug(slug)
-    if not p or not p.get("invitation"):
-        raise HTTPException(404, "Invitación no encontrada")
-    datos = dict(p["invitation"])
-    if g:  # saludo personalizado desde el enlace del recordatorio; nunca se expone la lista completa
-        invitado = next((x for x in p["guests"] if x["id"] == g), None)
-        datos["invitado"] = {"id": invitado["id"], "nombre": invitado["nombre"]} if invitado else None
-    return datos
+@app.get("/api/github/search")
+async def buscar(q: str):
+    repos, fallidas = await github.buscar_repos([q[:200]], por_consulta=10)
+    return {"repos": repos, "fallo": bool(fallidas)}
 
 
-@app.post("/api/invitations/{slug}/rsvp")
-async def confirmar(slug: str, body: RsvpIn):
-    p = store.project_by_slug(slug)
-    if not p:
-        raise HTTPException(404, "Invitación no encontrada")
-    codigo = secrets.token_hex(3).upper()
+@app.get("/api/github/repo/{owner}/{name}")
+async def analizar(owner: str, name: str, modo: str = "comercial"):
+    datos = await github.repo(f"{owner}/{name}")
+    if not datos:
+        raise HTTPException(404, "Repositorio no encontrado")
+    cat = categorias.CATEGORIAS["tiendas"]
+    from .agentes import evaluador
 
-    def aplicar(project):
-        valido = body.guest_id and any(x["id"] == body.guest_id for x in project["guests"])
-        rsvp = {**body.model_dump(), "guest_id": body.guest_id if valido else None,
-                "codigo": codigo, "t": _ahora()}
-        # Si el mismo invitado responde dos veces, vale la última respuesta.
-        project["rsvps"] = [r for r in project["rsvps"] if not (valido and r.get("guest_id") == body.guest_id)]
-        project["rsvps"].append(rsvp)
-        return rsvp
+    return (await evaluador.evaluar([datos], {}, cat, modo))["candidatos"][0]
 
-    rsvp = await store.mutate(p["id"], aplicar)
-    return {"ok": True, "codigo": rsvp["codigo"], "asistira": rsvp["asistira"]}
+
+@app.get("/api/github/license/{owner}/{name}")
+async def licencia(owner: str, name: str, modo: str = "comercial"):
+    datos = await github.repo(f"{owner}/{name}")
+    if not datos:
+        raise HTTPException(404, "Repositorio no encontrado")
+    return {"repo": datos["repo"], **licencias.revisar({"licencia": datos["licencia"]}, modo)}
