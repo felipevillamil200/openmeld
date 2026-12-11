@@ -1,0 +1,19 @@
+# Secretos
+.env
+*.env.local
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+backend/data/
+
+# Node
+node_modules/
+dist/
+
+# Editor / sistema
+.DS_Store
+Thumbs.db
+.vscode/
+*.tsbuildinfo
