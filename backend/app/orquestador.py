@@ -28,6 +28,14 @@ def ruta_entrega(pid: str) -> Path:
     return ENTREGAS / f"{pid}.zip"
 
 
+def ruta_despliegue(pid: str) -> Path:
+    return DATOS / "despliegues" / pid
+
+
+def ruta_captura(pid: str) -> Path:
+    return DATOS / "capturas" / f"{pid}.png"
+
+
 def ruta_previa(pid: str) -> Path:
     return PREVIAS / pid
 
@@ -108,7 +116,7 @@ async def investigar(pid: str, respuestas: dict[str, str]) -> None:
 
 def _empaquetar(repo: Path, reporte: str) -> bytes:
     buf = io.BytesIO()
-    fuera = {"node_modules", "dist", "build", "out", ".git"}
+    fuera = {"node_modules", "dist", "build", "out", ".git", "dist-openforge"}
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for f in repo.rglob("*"):
             rel = f.relative_to(repo)
@@ -163,7 +171,8 @@ async def construir(pid: str, repo: str, api_url: str) -> None:
             agente = "Validación"
             base_url = f"/preview/{pid}/"
             await _evento(pid, agente, "trabajando", f"Instalando y construyendo en {sandbox.descripcion()}…")
-            resultados = await motor.validar(carpeta, base_url, ruta_previa(pid), api_url.rstrip("/") + base_url)
+            resultados = await motor.validar(carpeta, base_url, ruta_previa(pid), api_url.rstrip("/") + base_url,
+                                              req["nombre_negocio"], ruta_captura(pid), ruta_despliegue(pid))
             await _evento(pid, agente, "listo",
                           f"{sum(r['estado'] == 'ok' for r in resultados)} bien, "
                           f"{sum(r['estado'] in ('aviso', 'fallo') for r in resultados)} con avisos o fallos, "
@@ -175,7 +184,8 @@ async def construir(pid: str, repo: str, api_url: str) -> None:
                 await _evento(pid, agente, "trabajando",
                               "Falló después de los cambios del modelo: los revierto y reconstruyo solo con reglas…")
                 adapt = await adaptador.adaptar(zip_original, req, cat, carpeta, base["constructor"], solo_reglas=True)
-                resultados = await motor.validar(carpeta, base_url, ruta_previa(pid), api_url.rstrip("/") + base_url)
+                resultados = await motor.validar(carpeta, base_url, ruta_previa(pid), api_url.rstrip("/") + base_url,
+                                              req["nombre_negocio"], ruta_captura(pid), ruta_despliegue(pid))
                 adapt["corregido"] = True
             informe, v, con_modelo = await tester.interpretar(resultados, adapt)
             informe = informe.model_dump()
@@ -186,6 +196,7 @@ async def construir(pid: str, repo: str, api_url: str) -> None:
         shutil.rmtree(carpeta / "node_modules", ignore_errors=True)  # libera disco; el .zip ya está
         await store.update(pid, status="listo", base=repo, adaptacion=adapt, validacion=resultados, informe=informe,
                            veredicto=v, uso=uso, aislamiento=sandbox.descripcion(),
-                           vista_previa=base_url if (ruta_previa(pid) / "index.html").exists() else None)
+                           vista_previa=base_url if (ruta_previa(pid) / "index.html").exists() else None,
+                           captura=ruta_captura(pid).exists())
     except Exception as exc:  # noqa: BLE001
         await _fallo(pid, agente, exc)

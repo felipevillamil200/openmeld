@@ -1,31 +1,39 @@
-# Estado del esqueleto frente al plan maestro
+# Estado frente al plan maestro
 
-Actualizado: vie 11 dic 2026. «Hecho» = probado de punta a punta en local (modo de prueba, GitHub real).
+Actualizado: vie 11 dic 2026, noche. «Probado» = corrido de punta a punta en local (modo de prueba sin
+IA, GitHub real, construcción real). «Escrito» = el código existe pero falta una credencial para probarlo.
 
 | Sección del plan | Estado | Dónde |
 |---|---|---|
-| Entrevista + requisitos estructurados | Hecho (con y sin modelo) | `agentes/entrevistador.py` |
-| Búsqueda real en GitHub | Hecho | `agentes/investigador.py` |
-| Evaluación (licencia, construcción, mantenimiento, tamaño, riesgos) | Hecho | `agentes/evaluador.py` |
-| Aprobación del usuario | Hecho (excluidos → 422) | `main.py /approve` |
-| Adaptación de un proyecto completo | Hecho, básico. Sin modelo solo cambia marca, título y titular; con Claude cambia textos y colores | `agentes/adaptador.py` |
-| Construcción aislada | Hecho con proceso local; Docker listo pero sin probar (no hay Docker en la máquina de prueba) | `validacion/sandbox.py` |
-| ESLint, npm audit, build, prueba de humo | Hecho | `validacion/motor.py` |
+| Entrevista + requisitos estructurados | Probado (con respaldo sin IA) | `agentes/entrevistador.py` |
+| Búsqueda real en GitHub | Probado | `agentes/investigador.py` |
+| Evaluación (licencia, construcción, mantenimiento, tamaño, riesgos) | Probado | `agentes/evaluador.py` |
+| Aprobación del usuario | Probado (excluidos → 422) | `main.py /approve` |
+| Adaptación de un proyecto completo | Probado sin IA: marca, título, portada, colores de marca y ~65 textos de la interfaz en español. Con Claude: además textos libres | `agentes/adaptador.py`, `categorias/tiendas.json` |
+| Construcción aislada | Probado con proceso local; Docker escrito, sin probar (no hay Docker aquí) | `validacion/sandbox.py` |
+| ESLint, npm audit, build, prueba de humo | Probado | `validacion/motor.py` |
+| Playwright: recorrido de un cliente | Probado: abre la tienda, cierra el anuncio, entra a un producto, pulsa «Agregar al carrito», sin errores de JS. Sabe fallar (nombre equivocado, 404) | `validacion/navegador.py` |
 | Semgrep, Trivy | Se ejecutan si están instalados; si no, «omitida» | `validacion/motor.py` |
-| Playwright | Pendiente (hoy: prueba de humo HTTP) | — |
-| Tester + corrección automática | Hecho: interpreta y, si falla tras los cambios del modelo, revierte y reconstruye | `agentes/tester.py`, `orquestador.py` |
-| Vista previa + informe + .zip | Hecho | `/preview/{id}/`, `/report`, `/entrega.zip` |
-| AI Provider Manager | Hecho para Claude; OpenAI y Gemini declarados, sin conector | `ia/` |
-| Prueba con modelo real | **Pendiente: falta la clave** | — |
-| Servidor MCP para Deska | Hecho (8 herramientas, probado llamándolas) | `backend/mcp_server.py` |
+| Tester + corrección automática | Probado el informe; la reversión tras un fallo del modelo necesita la IA real | `agentes/tester.py`, `orquestador.py` |
+| Vista previa + informe + .zip + captura | Probado | `/preview/{id}/`, `/report`, `/entrega.zip`, `/captura.png` |
+| AI Provider Manager | Claude, OpenAI y Gemini escritos; **ninguno probado con clave** | `ia/` |
+| Servidor MCP para Deska | Probado (llamadas directas a las herramientas) | `backend/mcp_server.py` |
 | ¿Deska acepta MCP externo? | **Pendiente de confirmar** | `deska-panel/README.md` |
-| Deployment Manager / Vercel | Estructura; conector pendiente (responde 501) | `despliegue/` |
-| Supabase | Esquema escrito; la app aún guarda en JSON | `supabase/schema.sql`, `store.py` |
+| Vercel | Escrito (construcción para la raíz + subida + despliegue); **falta un token para probarlo** | `despliegue/` |
+| Render, Netlify | Pendientes | `despliegue/` |
+| Supabase | Esquema escrito; la app guarda en JSON (crear el proyecto de Supabase es decisión del equipo) | `supabase/schema.sql`, `store.py` |
 | Colas y workers | Tareas en segundo plano de FastAPI (suficiente para la demo) | `main.py` |
 
-## Lo que más mejora la demo ahora
+## Límites conocidos de la demo
 
-1. Probar con la clave real de Claude: el Adaptador traduce y recolorea toda la tienda.
-2. Instalar Semgrep (`pip install semgrep`, en Linux/macOS) y Trivy en el servidor de la demo.
-3. Una prueba de Playwright: abrir la tienda, buscar un producto y agregarlo al carrito.
-4. Probar y documentar 2 bases más que construyan bien.
+- La tienda base (`alim1496/simple-react-ecommerce`) trae sus productos de una API de demostración
+  (dummyjson.com): el catálogo no es deportivo y la foto de la portada es una laptop. Cambiar el
+  catálogo es el siguiente paso del Adaptador.
+- `npm audit` reporta vulnerabilidades del proyecto original (no las introduce OpenForge); el Tester lo
+  señala como corrección pendiente.
+
+## Para cerrar
+
+1. Clave de Claude → probar el flujo con IA real.
+2. Token de Vercel → probar el despliegue.
+3. Confirmar MCP en Deska.

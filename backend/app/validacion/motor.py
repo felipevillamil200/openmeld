@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-from . import sandbox
+from . import navegador, sandbox
 
 
 def _r(id: str, nombre: str, categoria: str, herramienta: str, estado: str, detalle: str, segundos: int = 0) -> dict:
@@ -35,7 +35,8 @@ def detectar(repo: Path) -> dict:
     return {"pila": "desconocida", "scripts": {}, "vite": False}
 
 
-async def validar(repo: Path, base: str, dist_destino: Path, url_vista_previa: str) -> list[dict]:
+async def validar(repo: Path, base: str, dist_destino: Path, url_vista_previa: str,
+                  nombre_negocio: str = "", captura: Path | None = None, despliegue: Path | None = None) -> list[dict]:
     info = detectar(repo)
     res: list[dict] = []
     licencia = next((p.name for p in repo.iterdir() if p.name.upper().startswith(("LICENSE", "LICENCE", "COPYING"))), None)
@@ -129,7 +130,19 @@ async def validar(repo: Path, base: str, dist_destino: Path, url_vista_previa: s
         if dist_destino.exists():
             shutil.rmtree(dist_destino)
         shutil.copytree(dist, dist_destino)
-        res.append(await _humo(url_vista_previa))
+        if despliegue is not None and info["vite"]:  # misma app, servida desde la raíz del dominio
+            r = await sandbox.ejecutar(["npm", "run", "build", "--", "--base=/", "--outDir=dist-openforge"], repo, timeout=300)
+            if r["codigo"] == 0 and (repo / "dist-openforge" / "index.html").exists():
+                if despliegue.exists():
+                    shutil.rmtree(despliegue)
+                shutil.move(str(repo / "dist-openforge"), despliegue)
+        humo = await _humo(url_vista_previa)
+        res.append(humo)
+        if not navegador.disponible():
+            res.append(_r("navegador", "Recorrido de un cliente", "Pruebas", "Playwright", "omitida",
+                          "Playwright no está instalado en este servidor"))
+        elif humo["estado"] == "ok" and captura is not None:
+            res.append(await navegador.probar(url_vista_previa, nombre_negocio, captura))
     return res
 
 

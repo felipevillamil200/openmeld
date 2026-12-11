@@ -91,8 +91,39 @@ def _marca_original(repo: Path) -> str | None:
     return None
 
 
-def _plan_respaldo(repo: Path, archivos: list[str], req: dict) -> Plan:
-    """Sin modelo: cambia la marca, el título y el titular de la portada con reglas fijas."""
+def _traducir(rel: str, texto: str, traducciones: dict[str, str]) -> list[Cambio]:
+    """Traduce textos visibles exactos (nodos de texto y placeholder/title) con el diccionario de la categoría."""
+    tabla = {k.lower(): v for k, v in traducciones.items()}
+    cambios, vistos = [], set()
+
+    def traducido(original: str) -> str | None:
+        limpio = " ".join(original.split())
+        destino = tabla.get(limpio.lower())
+        if destino is None:
+            return None
+        return destino.upper() if limpio.isupper() and len(limpio) > 3 else destino
+
+    for m in re.finditer(r">(\s*)([A-Za-z][^<>{}]{1,60}?)(\s*)<", texto):
+        if (t := traducido(m.group(2))) and m.group(0) not in vistos:
+            vistos.add(m.group(0))
+            cambios.append(Cambio(archivo=rel, buscar=m.group(0), reemplazar=f">{m.group(1)}{t}{m.group(3)}<",
+                                  motivo="texto en español"))
+    # Cadenas entre comillas que coinciden EXACTO con una frase del diccionario (p. ej. listas de beneficios).
+    # Solo frases de 2+ palabras: una palabra suelta entre comillas puede ser una clave o una ruta.
+    for m in re.finditer(r'(?<![\w.=])"([A-Z][^"\n]{3,60})"', texto):
+        if len(m.group(1).split()) >= 2 and (t := traducido(m.group(1))) and m.group(0) not in vistos:
+            vistos.add(m.group(0))
+            cambios.append(Cambio(archivo=rel, buscar=m.group(0), reemplazar=f'"{t}"', motivo="texto en español"))
+    for m in re.finditer(r'\b(placeholder|title|aria-label)="([^"]+)"', texto):
+        if (t := traducido(m.group(2))) and m.group(0) not in vistos:
+            vistos.add(m.group(0))
+            cambios.append(Cambio(archivo=rel, buscar=m.group(0), reemplazar=f'{m.group(1)}="{t}"',
+                                  motivo="texto en español"))
+    return cambios
+
+
+def _plan_respaldo(repo: Path, archivos: list[str], req: dict, traducciones: dict[str, str]) -> Plan:
+    """Sin modelo: marca, título, portada y textos comunes en español, con reglas fijas."""
     cambios: list[Cambio] = []
     nombre, textos = req["nombre_negocio"], req["textos"]
     marca = _marca_original(repo)
@@ -106,12 +137,56 @@ def _plan_respaldo(repo: Path, archivos: list[str], req: dict) -> Plan:
             for m in set(re.findall(rf">\s*{re.escape(marca)}\s*<", texto)):
                 cambios.append(Cambio(archivo=rel, buscar=m, reemplazar=f">{nombre}<", motivo="nombre de la tienda"))
         if "hero" in rel.lower():
-            if m := re.search(r"(<h[12][^>]*>)\s*([^<{]{6,}?)\s*(</h[12]>)", texto):
-                cambios.append(Cambio(archivo=rel, buscar=m.group(0),
-                                      reemplazar=f"{m.group(1)}{textos['titular_portada']}{m.group(3)}",
-                                      motivo="titular de la portada"))
+            reglas = [(r"(<h[12][^>]*>)([^<{]{6,}?)(</h[12]>)", textos["titular_portada"], "titular de la portada"),
+                      (r"(<h3[^>]*>)([\s\S]*?)(</h3>)", textos["subtitulo_portada"], "subtítulo de la portada"),
+                      (r"(<p[^>]*>)([\s\S]*?)(</p>)", textos["eslogan"], "eslogan"),
+                      (r"(<(?:Link|button|a)\b[^>]*>)([^<{]{3,}?)(</(?:Link|button|a)>)", textos["boton_portada"],
+                       "botón de la portada")]
+            for patron, nuevo, motivo in reglas:
+                if m := re.search(patron, texto):
+                    cambios.append(Cambio(archivo=rel, buscar=m.group(0), reemplazar=f"{m.group(1)}{nuevo}{m.group(3)}",
+                                          motivo=motivo))
+        if req.get("idioma", "").lower().startswith("espa"):
+            cambios += _traducir(rel, texto, traducciones)
     return Plan(resumen=f"Cambié la marca{f' «{marca}»' if marca else ''} por «{nombre}» y los textos principales.",
                 cambios=cambios)
+
+
+def _oscurecer(hexa: str, factor: float = 0.8) -> str:
+    h = hexa.lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", h):
+        return hexa
+    return "#" + "".join(f"{int(int(h[i:i + 2], 16) * factor):02x}" for i in (0, 2, 4))
+
+
+def _aplicar_tema(repo: Path, archivos: list[str], req: dict) -> list[dict]:
+    """Color de marca: una hoja de estilo nueva que reemplaza los azules de Tailwind y se importa en la entrada."""
+    colores = [c for c in req.get("colores", []) if re.fullmatch(r"#[0-9a-fA-F]{6}", c)]
+    entrada = next((r for r in ("src/main.tsx", "src/main.jsx", "src/index.tsx", "src/index.jsx", "src/main.ts",
+                                "src/main.js") if r in archivos), None)
+    if not colores or not entrada:
+        return []
+    claro = next((c for c in colores if int(c[1:3], 16) + int(c[3:5], 16) + int(c[5:7], 16) < 600), colores[0])
+    principal, oscuro = claro, _oscurecer(claro)
+    reglas = [":root { --openforge-principal: %s; --openforge-oscuro: %s; }" % (principal, oscuro)]
+    for tono in ("sky", "blue", "indigo"):
+        for n in (400, 500, 600):
+            reglas.append(f".bg-{tono}-{n}, .hover\\:bg-{tono}-{n}:hover {{ background-color: var(--openforge-principal) !important; }}")
+            reglas.append(f".text-{tono}-{n}, .hover\\:text-{tono}-{n}:hover {{ color: var(--openforge-principal) !important; }}")
+            reglas.append(f".border-{tono}-{n} {{ border-color: var(--openforge-principal) !important; }}")
+        for n in (700, 800):
+            reglas.append(f".bg-{tono}-{n}, .hover\\:bg-{tono}-{n}:hover {{ background-color: var(--openforge-oscuro) !important; }}")
+    (repo / "src" / "openforge-tema.css").write_text(
+        "/* Generado por OpenForge: color de marca de %s */\n%s\n" % (req["nombre_negocio"], "\n".join(reglas)),
+        encoding="utf-8")
+    p = repo / entrada
+    texto = p.read_text(encoding="utf-8")
+    imports = list(re.finditer(r"^import .*$", texto, re.M))
+    if imports and "openforge-tema.css" not in texto:
+        fin = imports[-1].end()
+        p.write_text(texto[:fin] + '\nimport "./openforge-tema.css";' + texto[fin:], encoding="utf-8")
+    return [{"archivo": "src/openforge-tema.css", "motivo": f"color de marca {principal}", "aplicado": True,
+             "veces": 1, "origen": "reglas"}]
 
 
 def _preparar_vista_previa(repo: Path, archivos: list[str]) -> list[dict]:
@@ -160,10 +235,10 @@ async def adaptar(zip_bytes: bytes, req: dict, categoria: dict, carpeta: Path, c
               "productos del negocio. `buscar` debe copiarse exacto del archivo.",
             Plan, max_tokens=6000)
     except ia.IANoDisponible:
-        plan, con_modelo = _plan_respaldo(carpeta, archivos, req), False
+        plan, con_modelo = _plan_respaldo(carpeta, archivos, req, categoria.get("traducciones_es", {})), False
 
     aplicados = []
-    for c in plan.cambios[:25]:
+    for c in plan.cambios[:80]:
         p = carpeta / c.archivo
         registro = {"archivo": c.archivo, "motivo": c.motivo, "buscar": c.buscar[:200], "reemplazar": c.reemplazar[:200],
                     "origen": "modelo" if con_modelo else "reglas"}
@@ -181,6 +256,7 @@ async def adaptar(zip_bytes: bytes, req: dict, categoria: dict, carpeta: Path, c
         p.write_text(texto.replace(c.buscar, c.reemplazar), encoding="utf-8")
         aplicados.append({**registro, "aplicado": True, "veces": veces})
 
-    vista_previa = _preparar_vista_previa(carpeta, archivos) if constructor == "Vite" else []
+    tema = _aplicar_tema(carpeta, archivos, req)
+    vista_previa = tema + (_preparar_vista_previa(carpeta, archivos) if constructor == "Vite" else [])
     return {"resumen": plan.resumen, "cambios": aplicados, "vista_previa": vista_previa,
             "archivos_editables": len(archivos), "archivos_leidos": len(contexto), "con_modelo": con_modelo}

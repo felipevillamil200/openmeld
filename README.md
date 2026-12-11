@@ -20,7 +20,8 @@ Descripción ─► Entrevistador ─► TÚ RESPONDES ─► Entrevistador ─�
            ─► Adaptador ─────────► Motor de validación ──────────────► Tester ──────────► Entrega
               copia del repo,       npm install --ignore-scripts,      interpreta,         vista previa,
               cambios «buscar →     ESLint, build, npm audit,          propone             informe y .zip
-              reemplazar» seguros   Semgrep/Trivy*, npm test, humo     correcciones
+              reemplazar» seguros   Semgrep/Trivy*, npm test, humo,     correcciones
+                                    recorrido con Playwright
 ```
 
 \* Semgrep y Trivy corren si están instalados en el servidor; si no, el informe dice «omitida», nunca
@@ -36,11 +37,11 @@ cambios del modelo, el Tester los revierte y reconstruye con cambios por reglas.
 |---|---|
 | `backend/app/orquestador.py` | Orquestador: las tres fases y los puntos donde decide el usuario |
 | `backend/app/agentes/` | Entrevistador, Investigador, Evaluador, Adaptador, Tester |
-| `backend/app/ia/` | AI Provider Manager: proveedor por tarea, tope de tokens, modo de prueba. Claude implementado; OpenAI y Gemini pendientes |
+| `backend/app/ia/` | AI Provider Manager: proveedor por tarea, tope de tokens, modo de prueba. Claude, OpenAI y Gemini |
 | `backend/app/validacion/` | Motor de validación y ejecución aislada (Docker si existe; si no, proceso local con entorno limpio) |
 | `backend/app/herramientas/` | GitHub (búsqueda, descarga, licencias) y reglas de licencias |
 | `backend/app/categorias/` | Lo que cambia por tipo de app (hoy `tiendas.json`): búsquedas, riesgos, archivos a adaptar |
-| `backend/app/despliegue/` | Deployment Manager (Vercel, Render, Netlify: pendientes) |
+| `backend/app/despliegue/` | Deployment Manager: Vercel (Render y Netlify pendientes) |
 | `backend/mcp_server.py` | Servidor MCP para Deska con 8 herramientas |
 | `supabase/schema.sql` | Esquema de las 8 tablas (diseñado, aún no conectado) |
 | `frontend/` | Web en React + Vite + TypeScript |
@@ -55,6 +56,7 @@ cd backend
 python -m venv .venv
 .venv\Scripts\activate          # Windows  (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
+python -m playwright install chromium   # para la prueba de navegador
 cp .env.example .env            # sin ANTHROPIC_API_KEY corre en modo de prueba
 uvicorn app.main:app --reload --port 8000
 
@@ -90,7 +92,9 @@ Herramientas: `buscar_proyectos`, `analizar_repositorio`, `consultar_licencia`, 
 | POST | `/api/projects/{id}/approve` | Elige la base (`{repo}`); las excluidas dan 422 |
 | GET | `/api/projects/{id}/report` | Informe de validación |
 | GET | `/api/projects/{id}/entrega.zip` | Código adaptado + `OPENFORGE_REPORTE.md` |
-| POST | `/api/projects/{id}/deploy` | Despliegue (501 hasta tener el conector de Vercel) |
+| POST | `/api/projects/{id}/deploy` | Despliega en Vercel (`{proveedor}`; necesita `VERCEL_TOKEN`) |
+| GET | `/api/projects/{id}/deploy` | Estado del despliegue |
+| GET | `/api/projects/{id}/captura.png` | Captura que tomó Playwright |
 | GET | `/preview/{id}/` | Vista previa de la app construida |
 | GET | `/api/github/search?q=` · `/api/github/repo/{o}/{n}` · `/api/github/license/{o}/{n}` | Herramientas sueltas |
 

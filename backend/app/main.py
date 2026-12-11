@@ -4,6 +4,8 @@ import json
 import os
 import secrets
 import time
+
+import httpx
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 
@@ -145,13 +147,46 @@ def entrega(pid: str):
     return FileResponse(ruta, media_type="application/zip", filename=f"openforge-{pid[:8]}.zip")
 
 
+@app.get("/api/projects/{pid}/captura.png")
+def captura(pid: str):
+    _proyecto(pid)
+    ruta = orquestador.ruta_captura(pid)
+    if not ruta.exists():
+        raise HTTPException(404, "Sin captura")
+    return FileResponse(ruta, media_type="image/png")
+
+
 @app.post("/api/projects/{pid}/deploy")
 async def desplegar(pid: str, body: Despliegue):
-    _proyecto(pid)
+    p = _proyecto(pid)
     prov = despliegue.PROVEEDORES[body.proveedor]
     if not prov.implementado:
-        raise HTTPException(501, f"El conector de {prov.nombre} está en camino. Por ahora descarga el .zip.")
-    raise HTTPException(501, "Despliegue no disponible.")
+        raise HTTPException(501, f"El conector de {prov.nombre} está en camino.")
+    if not prov.conectado():
+        raise HTTPException(412, f"Conecta tu cuenta de {prov.nombre} (token en el servidor) para desplegar.")
+    carpeta = orquestador.ruta_despliegue(pid)
+    if p["status"] != "listo" or not (carpeta / "index.html").exists():
+        raise HTTPException(409, "No hay una construcción lista para desplegar.")
+    verif = await prov.verificar()
+    if not verif["ok"]:
+        raise HTTPException(401, f"{prov.nombre}: {verif['detalle']}")
+    nombre = "openforge-" + "".join(ch for ch in p["requisitos"]["nombre_negocio"].lower() if ch.isalnum())[:30]
+    try:
+        resultado = await prov.desplegar(carpeta, nombre)
+    except (RuntimeError, httpx.HTTPError) as exc:
+        raise HTTPException(502, str(exc)) from exc
+    await store.update(pid, despliegue={"proveedor": body.proveedor, **resultado})
+    return resultado
+
+
+@app.get("/api/projects/{pid}/deploy")
+async def estado_despliegue(pid: str):
+    d = _proyecto(pid).get("despliegue")
+    if not d:
+        raise HTTPException(404, "Sin despliegue")
+    actual = await despliegue.PROVEEDORES[d["proveedor"]].estado(d["id"])
+    await store.update(pid, despliegue={**d, **actual})
+    return actual
 
 
 @app.get("/preview/{pid}/{ruta:path}")

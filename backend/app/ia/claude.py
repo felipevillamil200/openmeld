@@ -1,4 +1,4 @@
-"""Proveedor Claude (Anthropic): el único conector de IA implementado por ahora.
+"""Proveedor Claude (Anthropic): el conector principal.
 
 Usa salidas estructuradas (`messages.parse` con un esquema Pydantic) y el respaldo del servidor: si
 el modelo declina una petición, la API la reintenta con otro modelo (`fallbacks: "default"`).

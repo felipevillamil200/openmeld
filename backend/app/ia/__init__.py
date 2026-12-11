@@ -17,7 +17,7 @@ from typing import TypeVar
 
 from pydantic import BaseModel
 
-from . import claude
+from . import claude, otros
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -26,24 +26,7 @@ TOPE_POR_LLAMADA = int(os.getenv("OPENFORGE_TOKENS_POR_LLAMADA", "8000"))
 TAREAS = ("entrevista", "investigacion", "evaluacion", "adaptacion", "pruebas")
 
 
-class Pendiente:
-    """Proveedor contemplado cuyo conector todavía no está escrito."""
-
-    def __init__(self, id: str, nombre: str, variable: str):
-        self.ID, self.NOMBRE, self.MODELO, self._variable = id, nombre, None, variable
-
-    def conectado(self) -> bool:
-        return bool(os.getenv(self._variable))
-
-    async def estructurado(self, *_a, **_k):
-        raise RuntimeError(f"el conector de {self.NOMBRE} todavía no está implementado")
-
-
-PROVEEDORES = {
-    "claude": claude,
-    "openai": Pendiente("openai", "OpenAI", "OPENAI_API_KEY"),
-    "gemini": Pendiente("gemini", "Gemini (Google)", "GEMINI_API_KEY"),
-}
+PROVEEDORES = {"claude": claude, "openai": otros.OpenAI(), "gemini": otros.Gemini()}
 
 _uso: contextvars.ContextVar[dict | None] = contextvars.ContextVar("openforge_uso", default=None)
 
@@ -63,8 +46,7 @@ def mock_mode() -> bool:
 def estado() -> dict:
     return {
         "modo_prueba": mock_mode(),
-        "proveedores": [{"id": k, "nombre": p.NOMBRE, "conectado": p.conectado(), "modelo": p.MODELO,
-                         "implementado": not isinstance(p, Pendiente)} for k, p in PROVEEDORES.items()],
+        "proveedores": [{"id": k, "nombre": p.NOMBRE, "conectado": p.conectado(), "modelo": p.MODELO} for k, p in PROVEEDORES.items()],
         "tareas": {t: proveedor_para(t) for t in TAREAS},
         "tope_tokens_por_proyecto": TOPE_POR_PROYECTO,
     }
