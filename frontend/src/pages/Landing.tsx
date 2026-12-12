@@ -1,241 +1,191 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  CheckCircle2,
-  Download,
-  GitBranch,
-  Inbox,
-  Monitor,
-  Package,
-  ShieldCheck,
-  Store,
-  Truck,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Download, Monitor } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import "./Landing.css";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 
-const GITHUB = "https://github.com/felipevillamil200/openmeld";
-const RELEASE = GITHUB + "/releases/tag/v0.1.0-alpha";
-const RELEASES = GITHUB + "/releases/latest";
-const WIKI = GITHUB + "/wiki";
-const DEMO_WEB = "https://openforge-web-rl1g.onrender.com";
+const RELEASES = "https://github.com/felipevillamil200/openmeld/releases/latest";
+const RELEASE = "https://github.com/felipevillamil200/openmeld/releases/tag/v0.1.0-alpha";
 
-const pasos = [
-  { n: "01", t: "Cuentas", d: "Una frase. Preguntas cortas si hace falta." },
-  { n: "02", t: "Busca", d: "Repos open source reales, licencia y riesgo." },
-  { n: "03", t: "Eliges", d: "Tú decides la base. Sin magia." },
-  { n: "04", t: "Prueba", d: "Marca, que abra, zip o vista previa." },
+const HERO =
+  "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=2000&q=85";
+
+const sistema = [
+  {
+    titulo: "1 · Cuentas",
+    texto: "Una frase. Composer tipo Codex. Modo prueba o tu Cursor/Gemini.",
+    img: "/shots/sistema-inicio.jpg",
+    alt: "Pantalla inicio OpenMeld con composer",
+  },
+  {
+    titulo: "2 · Entrevista",
+    texto: "Preguntas cortas en burbujas. Tú decides el tono del negocio.",
+    img: "/shots/sistema-entrevista.jpg",
+    alt: "Entrevista del proyecto en OpenMeld",
+  },
+  {
+    titulo: "3 · Busca y prueba",
+    texto: "Agentes buscan open source, eliges base, adaptamos y validamos.",
+    img: "/shots/sistema-buscar.jpg",
+    alt: "Flujo de búsqueda en un proyecto OpenMeld",
+  },
 ];
+
+const deska = [
+  {
+    titulo: "Panel estado",
+    texto: "Mira agentes, veredicto y enlace a la vista previa desde Deska.",
+    img: "/shots/deska-estado.jpg",
+    alt: "Panel OpenMeld estado en Deska",
+  },
+  {
+    titulo: "Panel licencias",
+    texto: "MIT, GPL y modo comercial/personal con veredicto claro.",
+    img: "/shots/deska-licencias.jpg",
+    alt: "Panel OpenMeld licencias en Deska",
+  },
+];
+
+function Cta({
+  to,
+  href,
+  children,
+  variant = "default",
+}: {
+  to?: string;
+  href?: string;
+  children: ReactNode;
+  variant?: "default" | "outline" | "secondary";
+}) {
+  const cls = buttonVariants({ size: "lg", variant, className: "oml-cta om-press" });
+  if (to) return <Link to={to} className={cls}>{children}</Link>;
+  return (
+    <a href={href} className={cls} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  );
+}
 
 export default function Landing() {
   return (
     <div className="oml">
       <SiteHeader />
       <main>
-        {/* Codex / ChatGPT-like: blanco, producto al centro, sin héroe comercial oscuro */}
-        <section className="oml-codex oml-shell" aria-labelledby="oml-title">
-          <div className="oml-codex-copy oml-rise">
+        <section className="oml-hero" aria-labelledby="oml-title">
+          <div className="oml-hero-media" aria-hidden="true">
+            <img src={HERO} alt="" className="oml-hero-photo" />
+            <div className="oml-hero-scrim" />
+          </div>
+          <div className="oml-hero-inner oml-shell">
             <a href={RELEASE} className="oml-release" target="_blank" rel="noreferrer">
-              <Badge variant="outline">v0.1.0-alpha</Badge>
-              <span>Deskathon 2026 · MVP tiendas</span>
+              <Badge variant="secondary">v0.1.0-alpha</Badge>
+              Deskathon 2026 · MVP tiendas
               <ArrowUpRight size={14} aria-hidden="true" />
             </a>
-            <p className="oml-scope">
-              Scope: <strong>tienda en línea</strong> para un negocio real. Flujo tipo asistente — no chat vacío.
-            </p>
+            <p className="oml-hook">Gancho</p>
             <h1 id="oml-title">
-              OpenMeld
-              <span>Arma tu producto sobre código que ya existe.</span>
+              Antes de quemar tokens,
+              <span>descubre si el código ya existe.</span>
             </h1>
             <p className="oml-lead">
-              Como un Codex para tu negocio: describes, buscamos open source, eliges, adaptamos y
-              validamos — en tu PC, con shadcn.
+              OpenMeld es el sistema: describes tu tienda → buscamos open source → eliges →
+              adaptamos → pruebas. En tu PC (.exe) o en el navegador. Sin reinventar el stack.
             </p>
             <div className="oml-actions">
-              <Link to="/inicio" className={buttonVariants({ size: "lg", className: "oml-cta" })}>
-                Abrir en el navegador <ArrowRight aria-hidden="true" />
-              </Link>
-              <a
-                href={RELEASES}
-                className={buttonVariants({ size: "lg", variant: "outline", className: "oml-cta oml-cta-outline" })}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Download aria-hidden="true" /> Descargar .exe / app
-              </a>
+              <Cta to="/inicio">
+                Abrir el sistema <ArrowRight aria-hidden="true" />
+              </Cta>
+              <Cta href={RELEASES} variant="secondary">
+                <Download aria-hidden="true" /> Descargar .exe
+              </Cta>
+            </div>
+          </div>
+        </section>
+
+        <section className="oml-strip" aria-label="Propuesta">
+          <div className="oml-shell oml-strip-inner">
+            <span>
+              <strong>Qué soluciona:</strong> vibe coding que reinventa lo que ya está en GitHub.
+            </span>
+            <span>
+              <strong>Propuesta:</strong> ensamblar open source con agentes, licencia a la vista.
+            </span>
+            <span>
+              <strong>Entrega:</strong> base que abre + zip. Local-first.
+            </span>
+          </div>
+        </section>
+
+        <section id="sistema" className="oml-shell oml-section">
+          <p className="oml-kicker">El sistema</p>
+          <h2>Así se usa. Fotos reales.</h2>
+          <p className="oml-section-lead">
+            No es marketing inventado: son capturas del flujo OpenMeld (composer → entrevista →
+            búsqueda).
+          </p>
+          <div className="oml-shots">
+            {sistema.map((s, i) => (
+              <article key={s.titulo} className={`oml-shot oml-rise oml-rise-${i + 1}`}>
+                <figure>
+                  <img src={s.img} alt={s.alt} loading="lazy" decoding="async" />
+                </figure>
+                <div>
+                  <h3>{s.titulo}</h3>
+                  <p>{s.texto}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+          <div className="oml-actions oml-actions-pad">
+            <Cta to="/inicio">
+              Probar el flujo <ArrowRight aria-hidden="true" />
+            </Cta>
+          </div>
+        </section>
+
+        <section id="deska" className="oml-band">
+          <div className="oml-shell oml-section">
+            <p className="oml-kicker">En Deska</p>
+            <h2>Paneles dentro del canvas.</h2>
+            <p className="oml-section-lead">
+              Estado del proyecto y revisión de licencias — glass y outline como el resto de Deska.
+            </p>
+            <div className="oml-deska-grid">
+              {deska.map((d) => (
+                <article key={d.titulo} className="oml-deska-card oml-rise">
+                  <img src={d.img} alt={d.alt} loading="lazy" decoding="async" />
+                  <h3>{d.titulo}</h3>
+                  <p>{d.texto}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="descargar" className="oml-shell oml-section oml-dl">
+          <div className="oml-dl-copy oml-glass-panel">
+            <p className="oml-kicker">Escritorio</p>
+            <h2>El sistema en tu PC.</h2>
+            <p>
+              Descarga el instalador y corre OpenMeld local: backend, agentes y tokens en tu
+              máquina. Eso es el producto — no una página de precios ni un “nosotros”.
+            </p>
+            <div className="oml-actions">
+              <Cta href={RELEASES}>
+                <Monitor aria-hidden="true" /> Windows .exe
+              </Cta>
+              <Cta href={RELEASES} variant="outline">
+                Linux / Mac
+              </Cta>
+              <Cta to="/inicio" variant="secondary">
+                Abrir en navegador
+              </Cta>
             </div>
             <p className="oml-note">
-              Windows: instalador NSIS · Linux: AppImage/deb · Mac: DMG. Si aún no hay asset en el
-              release, usa <code>cd desktop && npm start</code> o el demo web.
+              Si el Release aún no tiene asset: <code>cd desktop && npm run dist:win</code>
             </p>
-          </div>
-
-          <div className="oml-product oml-rise" aria-label="Vista del producto">
-            <div className="oml-product-chrome">
-              <span className="oml-dots" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>
-              <span className="oml-product-title">OpenMeld · inicio</span>
-            </div>
-            <div className="oml-product-body">
-              <p className="oml-product-kicker">¿Qué quieres construir hoy?</p>
-              <div className="oml-fake-composer">
-                <p>Ej. Una tienda en línea para SportZone…</p>
-                <div className="oml-fake-bar">
-                  <Badge variant="secondary">Prueba</Badge>
-                  <Badge variant="outline">Cursor</Badge>
-                  <Badge variant="outline">Gemini</Badge>
-                  <span className="oml-fake-send" aria-hidden="true">
-                    <ArrowRight size={16} />
-                  </span>
-                </div>
-              </div>
-              <div className="oml-chips">
-                <span>SportZone</span>
-                <span>Café de altura</span>
-                <span>Papelería</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="oml-download-band" id="descargar">
-          <div className="oml-shell oml-download-inner">
-            <div>
-              <p className="oml-kicker">Escritorio</p>
-              <h2>En tu PC. Tokens tuyos.</h2>
-              <p>Local-first: backend + agentes en tu máquina. El instalador empaqueta la app Electron.</p>
-            </div>
-            <div className="oml-dl-actions">
-              <a href={RELEASES} className={buttonVariants({ size: "lg", className: "oml-cta" })} target="_blank" rel="noreferrer">
-                <Monitor aria-hidden="true" /> Windows (.exe)
-              </a>
-              <a href={RELEASES} className={buttonVariants({ size: "lg", variant: "secondary", className: "oml-cta" })} target="_blank" rel="noreferrer">
-                Linux / Mac
-              </a>
-              <a href={DEMO_WEB} className={buttonVariants({ size: "lg", variant: "ghost", className: "oml-cta" })} target="_blank" rel="noreferrer">
-                Demo web <ArrowUpRight aria-hidden="true" />
-              </a>
-            </div>
-          </div>
-        </section>
-
-        <section className="oml-shell oml-section">
-          <p className="oml-kicker">01 / Qué hace</p>
-          <h2>Flujo de producto, no monólogo de IA.</h2>
-          <p className="oml-section-lead">
-            Base visual: <strong>shadcn/ui</strong> (blocks, themes, components). Sin look agrícola.
-          </p>
-          <ol className="oml-steps">
-            {pasos.map((p) => (
-              <li key={p.n} className="oml-step">
-                <span>{p.n}</span>
-                <h3>{p.t}</h3>
-                <p>{p.d}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section className="oml-shell oml-section oml-why">
-          <div>
-            <p className="oml-kicker">02 / Impacto</p>
-            <h2>Menos tokens. Más base propia.</h2>
-          </div>
-          <div className="oml-why-copy">
-            <p>
-              Mentamos tiendas (SportZone, barrio, entregas) solo como <em>ejemplos del MVP</em>, no
-              como marketplace. El héroe es el producto: composer → entrevista → búsqueda → entrega.
-            </p>
-            <ul className="oml-scene-list">
-              <li>
-                <Inbox size={18} strokeWidth={1.6} aria-hidden="true" /> Asistente tipo Codex en blanco zinc
-              </li>
-              <li>
-                <GitBranch size={18} strokeWidth={1.6} aria-hidden="true" /> Open source real, no inventar el stack
-              </li>
-              <li>
-                <Package size={18} strokeWidth={1.6} aria-hidden="true" /> Licencias y prueba antes del zip
-              </li>
-              <li>
-                <ShieldCheck size={18} strokeWidth={1.6} aria-hidden="true" /> Glass chrome estilo Deska donde aporta
-              </li>
-            </ul>
-            <div className="oml-impact-row">
-              <span>
-                <Store size={16} aria-hidden="true" /> Comercial
-              </span>
-              <span>
-                <Truck size={16} aria-hidden="true" /> Más verticales pronto
-              </span>
-            </div>
-            <a href={WIKI} target="_blank" rel="noreferrer" className="oml-text-action">
-              Filosofía <ArrowUpRight size={15} aria-hidden="true" />
-            </a>
-          </div>
-        </section>
-
-        <section id="precios" className="oml-shell oml-section">
-          <p className="oml-kicker">03 / Precios</p>
-          <h2>Alpha ahora. Créditos después.</h2>
-          <div className="oml-price-row">
-            <div className="oml-price">
-              <Badge variant="outline">Ahora</Badge>
-              <h3>Deskathon</h3>
-              <p className="oml-price-tag">Gratis en demo / PC</p>
-              <ul>
-                {["Flujo tienda completo", "Modo prueba", "Paneles Deska"].map((x) => (
-                  <li key={x}>
-                    <CheckCircle2 size={16} aria-hidden="true" /> {x}
-                  </li>
-                ))}
-              </ul>
-              <Link to="/inicio" className={buttonVariants({ size: "lg", className: "oml-cta" })}>
-                Probar <ArrowRight aria-hidden="true" />
-              </Link>
-            </div>
-            <div className="oml-price oml-price-soon">
-              <Badge variant="secondary">Próximamente</Badge>
-              <h3>Créditos</h3>
-              <p className="oml-price-tag">Por definir</p>
-              <ul>
-                {["Tope de tokens", "Presupuesto por proyecto"].map((x) => (
-                  <li key={x}>
-                    <CheckCircle2 size={16} aria-hidden="true" /> {x}
-                  </li>
-                ))}
-              </ul>
-              <Link to="/precio" className={buttonVariants({ variant: "outline", size: "lg", className: "oml-cta" })}>
-                Detalle <ArrowRight aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        <section className="oml-shell oml-final-wrap">
-          <div className="oml-final">
-            <div>
-              <p className="oml-kicker">Don't reinvent</p>
-              <h2>
-                Assemble.
-                <br />
-                En tu máquina.
-              </h2>
-              <p>shadcn en el sistema. Descarga el escritorio o abre el flujo en el navegador.</p>
-              <div className="oml-actions">
-                <a href={RELEASES} className={buttonVariants({ size: "lg", variant: "secondary", className: "oml-cta" })} target="_blank" rel="noreferrer">
-                  <Download aria-hidden="true" /> Descargar
-                </a>
-                <Link to="/inicio" className={buttonVariants({ size: "lg", variant: "outline", className: "oml-cta" })}>
-                  Abrir web <ArrowRight aria-hidden="true" />
-                </Link>
-              </div>
-            </div>
           </div>
         </section>
       </main>

@@ -9,6 +9,7 @@
 .om-site-nav .om-site-active{background:var(--primary);color:var(--primary-foreground)}
 .om-site-nav .om-site-active:hover{background:var(--primary);color:var(--primary-foreground)}
 .om-site-footer>.om-footer-grid{display:grid;grid-template-columns:1.5fr repeat(3,1fr);align-items:start;gap:24px;padding-block:38px}
+.om-site-footer>.om-footer-slim{grid-template-columns:1.6fr 1fr 1fr}
 .om-site-footer .om-footer-brand,.om-site-footer .om-footer-column{display:flex;flex-direction:column;gap:9px}
 .om-site-footer .om-footer-brand p{margin:0;line-height:1.6}
 .om-site-footer .om-footer-column strong{color:var(--foreground);margin-bottom:4px;font-size:13px}
