@@ -274,7 +274,6 @@ function CandidatoVista({ c, marcado, alMarcar }: { c: Candidato; marcado: boole
           <div className="om-meta">
             <span className="om-lic">{c.licencia}</span>
             <span aria-label={`${c.estrellas} estrellas`}>★ {c.estrellas}</span>
-            {c.constructor && <span>{c.constructor}</span>}
             <span>último cambio {c.ultimo_cambio}</span>
             <a href={c.url} target="_blank" rel="noreferrer">ver en GitHub</a>
           </div>

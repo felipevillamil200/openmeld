@@ -51,6 +51,11 @@
 }
 .openmeld-home .om-site-header { border-bottom-color: transparent; }
 .openmeld-home .oml-brand { font-family: "Syne", sans-serif; letter-spacing: -0.045em; }
+.openmeld-home .om-site-nav .om-site-active,
+.openmeld-home .om-site-nav .om-site-active:hover {
+  background: color-mix(in oklch, var(--om-ink) 8%, transparent);
+  color: var(--om-ink);
+}
 .openmeld-home .om-site-footer { background: color-mix(in oklch, var(--om-canvas) 88%, white); }
 
 .om-sky {
