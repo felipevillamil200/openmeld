@@ -14,7 +14,8 @@ class GeminiCLI(ProveedorCLI):
     ID = "gemini"
     NOMBRE = "Gemini (cuenta de Google)"
     RIESGO = "medio"
-    AVISO = "Solo cuentas del equipo y poco volumen. Google sanciona proxies/herramientas de terceros."
+    AVISO = ("Puedes conectar tu cuenta de Google. Usa poco volumen: Google ha sancionado proxies; "
+             "si falla, prueba Cursor o ChatGPT (Codex).")
     BIN = "gemini"
     CMD_LOGIN = ["gemini"]
     # TODO: confirmar ruta exacta de credenciales en la versión instalada

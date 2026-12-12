@@ -117,8 +117,8 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
     <fieldset className="min-w-0 space-y-3" disabled={disabled}>
       <legend className="mb-1 text-xs font-medium text-muted-foreground">Usar IA</legend>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Cada persona puede conectar <strong>su propia cuenta de ChatGPT (Codex)</strong>. Claude no admite login de terceros por sus términos.
-        Si falla la CLI, el flujo sigue en modo de prueba.
+        Cada persona conecta <strong>su propia</strong> suscripción: prioriza <strong>Cursor</strong> (la más completa),
+        o ChatGPT / Gemini. Claude no admite login de terceros. Si falla la CLI, sigue en modo de prueba.
       </p>
 
       <div className="grid gap-2">

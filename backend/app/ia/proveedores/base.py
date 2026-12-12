@@ -47,6 +47,9 @@ def _extraer_url(texto: str) -> str | None:
         r"https://auth\.openai\.com/[^\s\"'<>]+",
         r"https://chatgpt\.com/[^\s\"'<>]+",
         r"https://accounts\.google\.com/[^\s\"'<>]+",
+        r"https://authenticator\.cursor\.sh/[^\s\"'<>]+",
+        r"https://www\.cursor\.com/[^\s\"'<>]+",
+        r"https://cursor\.com/[^\s\"'<>]+",
         r"https://[^\s\"'<>]+",
     ):
         m = re.search(pat, limpio)

@@ -11,12 +11,10 @@ from .ia.proveedores import CLIS
 
 router = APIRouter(prefix="/api/conexiones", tags=["Conexiones IA"])
 
-# Proveedores anunciados pero aún no cableados (parte 6 / P8)
+# Antigravity: login headless / keyring poco documentado y alto riesgo de ban (sección 6).
 PROXIMAMENTE = [
-    {"id": "cursor", "nombre": "Cursor", "riesgo": "medio", "conectado": False, "disponible": False,
-     "aviso": "Próximamente. Verificar doc oficial antes de usarlo.", "proximamente": True},
     {"id": "antigravity", "nombre": "Antigravity", "riesgo": "alto", "conectado": False, "disponible": False,
-     "aviso": "Próximamente. Login headless sin documentar; alto riesgo de cuenta.", "proximamente": True},
+     "aviso": "Próximamente. Login headless poco documentado; Google ha sancionado cuentas por proxies.", "proximamente": True},
 ]
 
 
