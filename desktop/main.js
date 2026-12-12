@@ -20,8 +20,14 @@ let chosenPort = null;
 let shuttingDown = false;
 
 function repoRoot() {
-  // desktop/ está dentro del repo
+  // Empaquetado: backend + frontend-dist viven en resources/
+  if (app.isPackaged) return process.resourcesPath;
   return path.resolve(__dirname, "..");
+}
+
+function frontendDist(root) {
+  if (app.isPackaged) return path.join(root, "frontend-dist");
+  return path.join(root, "frontend", "dist");
 }
 
 function freePort() {
@@ -76,7 +82,7 @@ function splashSet(msg) {
 async function startBackend(port, py) {
   const root = repoRoot();
   const backendDir = path.join(root, "backend");
-  const dist = path.join(root, "frontend", "dist");
+  const dist = frontendDist(root);
   const dataDir = path.join(os.homedir(), ".openmeld");
   fs.mkdirSync(dataDir, { recursive: true });
 
@@ -146,7 +152,7 @@ function createWindow() {
     minHeight: 600,
     show: false,
     title: "OpenMeld",
-    backgroundColor: "#0b1220",
+    backgroundColor: "#fafafa",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -172,7 +178,7 @@ async function boot() {
   const root = repoRoot();
   try {
     splashSet("Comprobando instalación…");
-    const { python } = await ensureSetup(root, splashSet);
+    const { python } = await ensureSetup(root, splashSet, { packaged: app.isPackaged });
     splashSet("Buscando un puerto libre…");
     chosenPort = await freePort();
     splashSet(`Puerto ${chosenPort}. Arrancando backend…`);

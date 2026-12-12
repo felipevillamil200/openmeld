@@ -35,10 +35,12 @@ function pythonBin(repoRoot) {
   return win ? "python" : "python3";
 }
 
-async function ensureSetup(repoRoot, onProgress) {
+async function ensureSetup(repoRoot, onProgress, opts = {}) {
   const say = (m) => onProgress?.(m);
+  const packaged = !!opts.packaged;
   const backend = path.join(repoRoot, "backend");
   const frontend = path.join(repoRoot, "frontend");
+  const bundledDist = path.join(repoRoot, "frontend-dist", "index.html");
   const venv = path.join(backend, ".venv");
   const win = process.platform === "win32";
   const pyCreate = win ? "python" : "python3";
@@ -59,14 +61,20 @@ async function ensureSetup(repoRoot, onProgress) {
     say("Playwright opcional: se omitió (el resto sigue).");
   }
 
-  const dist = path.join(frontend, "dist", "index.html");
-  if (!fs.existsSync(dist)) {
-    say("Construyendo la interfaz (npm)…");
-    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-    if (!fs.existsSync(path.join(frontend, "node_modules"))) {
-      await run(npm, ["ci"], { cwd: frontend, shell: win });
+  if (packaged) {
+    if (!fs.existsSync(bundledDist)) {
+      throw new Error("Falta frontend-dist en el instalador. Reconstruye el .exe.");
     }
-    await run(npm, ["run", "build"], { cwd: frontend, shell: win });
+  } else {
+    const dist = path.join(frontend, "dist", "index.html");
+    if (!fs.existsSync(dist)) {
+      say("Construyendo la interfaz (npm)…");
+      const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+      if (!fs.existsSync(path.join(frontend, "node_modules"))) {
+        await run(npm, ["ci"], { cwd: frontend, shell: win });
+      }
+      await run(npm, ["run", "build"], { cwd: frontend, shell: win });
+    }
   }
 
   const envExample = path.join(backend, ".env.example");
