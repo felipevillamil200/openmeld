@@ -79,14 +79,24 @@ async function json<T>(r: Response): Promise<T> {
   return r.json();
 }
 
+async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(`${API}${ruta}`, init);
+  } catch {
+    throw new Error("No pudimos hablar con la API. Espera unos segundos (puede estar despertando) e inténtalo de nuevo.");
+  }
+  return json<T>(r);
+}
+
 const enviar = (ruta: string, cuerpo: unknown) =>
-  fetch(`${API}${ruta}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+  pedir(ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
 
 export const api = {
-  crear: (descripcion: string, modo: Modo) => enviar("/api/projects", { descripcion, modo }).then((r) => json<{ id: string }>(r)),
-  proyecto: (id: string) => fetch(`${API}/api/projects/${id}`).then((r) => json<Proyecto>(r)),
-  responder: (id: string, respuestas: Record<string, string>) => enviar(`/api/projects/${id}/answers`, { respuestas }).then(json),
-  aprobar: (id: string, repo: string) => enviar(`/api/projects/${id}/approve`, { repo }).then(json),
+  crear: (descripcion: string, modo: Modo) => enviar("/api/projects", { descripcion, modo }) as Promise<{ id: string }>,
+  proyecto: (id: string) => pedir<Proyecto>(`/api/projects/${id}`),
+  responder: (id: string, respuestas: Record<string, string>) => enviar(`/api/projects/${id}/answers`, { respuestas }),
+  aprobar: (id: string, repo: string) => enviar(`/api/projects/${id}/approve`, { repo }),
   eventos: (id: string) => new EventSource(`${API}/api/projects/${id}/events`),
   entregaUrl: (id: string) => `${API}/api/projects/${id}/entrega.zip`,
   previaUrl: (ruta: string) => `${API}${ruta}`,

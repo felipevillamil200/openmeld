@@ -24,6 +24,9 @@ npm. El Dockerfile está en `backend/Dockerfile`.
 2. Llenar las variables marcadas (ver tabla). El plan gratis (512 MB) se queda corto al construir.
 3. Al terminar: `https://openforge-api.onrender.com/api/health` debe responder `{"ok": true, …}`.
 
+**Azure (GitHub Student Pack):** ver `docs/AZURE_HOSTING.md`. Mejor que Render free si necesitas
+más de 512 MB de RAM (Playwright + npm).
+
 **Railway / Fly.io / Hugging Face Spaces (Docker):** crear el servicio desde el repo con raíz
 `backend/`. El contenedor escucha en `$PORT`. En Hugging Face hay que poner `PORT=7860`.
 
