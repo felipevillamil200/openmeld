@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { api, type Modo } from "../api";
+import ConectarIA, { type EleccionIA } from "@/components/ConectarIA";
 import "./Inicio.css";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 
@@ -24,6 +25,7 @@ const PASOS = [
 export default function Inicio() {
   const [descripcion, setDescripcion] = useState("");
   const [modo, setModo] = useState<Modo>("comercial");
+  const [iaElegida, setIaElegida] = useState<EleccionIA>("prueba");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const ir = useNavigate();
@@ -40,7 +42,8 @@ export default function Inicio() {
     setEnviando(true);
     setError("");
     try {
-      const { id } = await api.crear(descripcion.trim(), modo);
+      const conexion = iaElegida === "prueba" ? null : iaElegida;
+      const { id } = await api.crear(descripcion.trim(), modo, conexion);
       ir(`/proyecto/${id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No pudimos crear el proyecto. Intenta nuevamente.");
@@ -87,6 +90,7 @@ export default function Inicio() {
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{modo === "comercial" ? "Evaluamos las licencias según los criterios comerciales del proyecto." : "Consideramos más alternativas, mostrando sus condiciones y advertencias."}</p>
               </fieldset>
+              <ConectarIA valor={iaElegida} onElegir={setIaElegida} disabled={enviando} />
               {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
               <div className="flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <p id="om-alcance" className="text-xs leading-relaxed text-muted-foreground">Disponible en el MVP:<br className="hidden sm:block" /> tiendas en línea para pequeños negocios.</p>

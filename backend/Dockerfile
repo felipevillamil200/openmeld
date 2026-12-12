@@ -1,14 +1,24 @@
-# API de OpenForge. Incluye Node (para instalar y construir los proyectos que se adaptan) y Chromium
-# (para la prueba de Playwright). Dentro del contenedor la ejecución aislada usa el modo «local».
+# API de OpenForge. Incluye Node, CLIs de IA (Codex/Claude/Gemini) y Chromium (Playwright).
+# Compatible con Render (PORT inyectado) y Hugging Face Spaces (uid 1000, puerto 7860 por defecto).
 FROM python:3.12-slim
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gnupg libatomic1 \
+ENV DEBIAN_FRONTEND=noninteractive PLAYWRIGHT_BROWSERS_PATH=/opt/pw
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gnupg git libatomic1 \
  && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
  && apt-get install -y --no-install-recommends nodejs && rm -rf /var/lib/apt/lists/*
+
+# CLIs de suscripción (pesan ~300–600 MB). Si alguna falla el build, coméntala.
+RUN npm install -g @anthropic-ai/claude-code @google/gemini-cli @openai/codex \
+ && npm cache clean --force
+
+RUN useradd -m -u 1000 user
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt && python -m playwright install --with-deps chromium
-COPY . .
-# PORT lo pone la plataforma (Render, Railway, Fly, Hugging Face…); en local, 8000.
-ENV OPENFORGE_SANDBOX=local PORT=8000
-EXPOSE 8000
+COPY --chown=user requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt \
+ && python -m playwright install --with-deps chromium && chmod -R a+rX /opt/pw
+USER user
+ENV HOME=/home/user PATH=/home/user/.local/bin:$PATH
+COPY --chown=user . .
+# Render inyecta PORT; en HF Spaces no hay PORT → 7860.
+ENV OPENFORGE_SANDBOX=local PORT=7860 OPENFORGE_SESIONES=/tmp/openforge-sesiones OPENFORGE_CLI_CONCURRENCIA=1
+EXPOSE 7860
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips=*"]

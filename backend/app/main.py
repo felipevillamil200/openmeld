@@ -15,12 +15,15 @@ load_dotenv()
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse  # noqa: E402
 
-from . import categorias, despliegue, ia, orquestador, store  # noqa: E402
+from . import categorias, conexiones, despliegue, ia, orquestador, store  # noqa: E402
 from .herramientas import github, licencias  # noqa: E402
+from .ia import sesiones as sesiones_ia  # noqa: E402
+from .ia.proveedores import CLIS  # noqa: E402
 from .models import Despliegue, Eleccion, NuevoProyecto, Respuestas  # noqa: E402
 from .validacion import sandbox  # noqa: E402
+
 
 API_URL = os.getenv("API_URL", f"http://127.0.0.1:{os.getenv('PORT', '8000')}")  # cómo se llama la API a sí misma
 PROYECTOS_POR_HORA = int(os.getenv("OPENFORGE_PROYECTOS_POR_HORA", "10"))
@@ -49,10 +52,28 @@ ETIQUETAS = [
 ]
 
 app = FastAPI(title="OpenForge AI", version="0.3.0", description=DESCRIPCION, openapi_tags=ETIQUETAS)
-# Sin cookies ni sesiones: el id del proyecto (aleatorio) es la llave. Abrir CORS no expone nada más.
+# Sin cookies de autenticación: el id del proyecto (aleatorio) es la llave. Abrir CORS no expone nada más.
+# Las conexiones de IA usan el header X-Sesion (id en localStorage del navegador).
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",")],
                    allow_methods=["*"], allow_headers=["*"])
+app.include_router(conexiones.router)
 store.load()
+
+
+@app.middleware("http")
+async def _bloquear_escrituras_cruzadas(request: Request, call_next):
+    """Rechaza POST/PUT/PATCH/DELETE con Sec-Fetch-Site distinto de same-origin/none."""
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        site = request.headers.get("sec-fetch-site")
+        if site is not None and site not in ("same-origin", "none"):
+            return JSONResponse({"detail": "Petición cruzada no permitida"}, status_code=403)
+    return await call_next(request)
+
+
+@app.on_event("startup")
+async def _al_arrancar():
+    sesiones_ia.limpiar_viejas()
+    asyncio.create_task(conexiones.limpiar_periodico())
 
 
 def _ahora() -> str:
@@ -92,8 +113,23 @@ def health():
 async def crear(body: NuevoProyecto, request: Request, tasks: BackgroundTasks):
     _limitar(request)
     pid = secrets.token_urlsafe(12)
-    await store.put_project({"id": pid, "descripcion": body.descripcion, "modo": body.modo, "status": "trabajando",
-                             "creado": _ahora(), "uso": ia.uso_nuevo(), "events": []})
+    conexion = None
+    if body.conexion:
+        sid = request.headers.get("x-sesion") or request.headers.get("X-Sesion")
+        try:
+            sid = sesiones_ia.validar_id(sid or "")
+        except ValueError as exc:
+            raise HTTPException(400, "Para usar una conexión de IA envía el header X-Sesion") from exc
+        prov = CLIS.get(body.conexion)
+        if prov is None or not await prov.conectado(sid):
+            raise HTTPException(409, f"La conexión «{body.conexion}» no está lista. Conéctala antes o usa modo de prueba.")
+        conexion = {"proveedor": body.conexion, "sesion": sid}
+    doc = {"id": pid, "descripcion": body.descripcion, "modo": body.modo, "status": "trabajando",
+           "creado": _ahora(), "uso": ia.uso_nuevo(), "events": []}
+    if conexion:
+        doc["conexion"] = conexion
+        doc["proveedor_ia"] = body.conexion
+    await store.put_project(doc)
     tasks.add_task(orquestador.entrevistar, pid)
     return {"id": pid}
 
@@ -101,8 +137,10 @@ async def crear(body: NuevoProyecto, request: Request, tasks: BackgroundTasks):
 @app.get("/api/projects/{pid}", tags=["Proyectos"], summary="Ver un proyecto", description="""Documento completo: `status`, `events`, `preguntas`, `requisitos`, `candidatos`, `validacion`, `informe`, `uso` de tokens…""")
 def ver(pid: str):
     p = _proyecto(pid)
-    return {**{k: v for k, v in p.items() if k != "events"}, "events": p["events"],
-            "entrega": orquestador.ruta_entrega(pid).exists()}
+    publico = {k: v for k, v in p.items() if k not in ("events", "conexion")}
+    if p.get("conexion"):
+        publico["proveedor_ia"] = p["conexion"].get("proveedor")
+    return {**publico, "events": p["events"], "entrega": orquestador.ruta_entrega(pid).exists()}
 
 
 @app.post("/api/projects/{pid}/answers", tags=["Proyectos"], summary="Responder la entrevista", description="""Solo con `status = entrevista` (si no, 409). Claves = `id` de cada pregunta. Lanza Investigador y Evaluador.""")

@@ -8,6 +8,8 @@ class NuevoProyecto(BaseModel):
     descripcion: str = Field(min_length=10, max_length=2000, description="Qué quiere el usuario, en sus palabras",
                              examples=["Quiero una tienda en línea para mi negocio de artículos deportivos llamado SportZone."])
     modo: Literal["personal", "comercial"] = Field("comercial", description="comercial = solo licencias que permiten vender")
+    conexion: Literal["codex", "gemini", "claude"] | None = Field(
+        None, description="Proveedor CLI de suscripción ya conectado para esta sesión (X-Sesion)")
 
 
 class Respuestas(BaseModel):

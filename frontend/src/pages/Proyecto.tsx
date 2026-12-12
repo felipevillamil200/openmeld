@@ -46,6 +46,12 @@ export default function Proyecto() {
       <header className="marca"><Link to="/">OpenForge AI</Link></header>
       <h1>{TITULOS[status]}</h1>
       {proyecto?.requisitos && <p className="lead">{proyecto.requisitos.nombre_negocio} · {proyecto.requisitos.tipo}</p>}
+      {proyecto?.proveedor_ia && (
+        <p className="lead">IA: {proyecto.proveedor_ia}{proyecto.uso?.agotado ? " · tope de tokens: usando respaldo sin IA" : ""}</p>
+      )}
+      {!proyecto?.proveedor_ia && proyecto?.uso?.agotado && (
+        <p className="lead">Tope de tokens: usando respaldo sin IA</p>
+      )}
 
       {proyecto?.status === "entrevista" && <Entrevista proyecto={proyecto} alResponder={seguir} />}
       {proyecto?.status === "esperando_aprobacion" && <Eleccion proyecto={proyecto} alElegir={seguir} />}

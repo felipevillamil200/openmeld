@@ -72,13 +72,21 @@ def _en_segundo_plano(coro) -> None:
     tarea.add_done_callback(_pendientes.discard)
 
 
+def _documento_publico(project: dict) -> dict:
+    """Copia sin la clave conexion (id de sesión): no debe ir a Supabase."""
+    doc = json.loads(json.dumps(project, ensure_ascii=False))
+    doc.pop("conexion", None)
+    return doc
+
+
 def _copiar(project: dict) -> None:
     if not usa_supabase():
         return
+    doc = _documento_publico(project)
     fila = {"id": project["id"], "descripcion": project.get("descripcion", ""), "categoria": project.get("categoria"),
             "modo": project.get("modo", "comercial"), "status": project.get("status", "trabajando"),
             "error": project.get("error"), "uso_tokens": project.get("uso") or {},
-            "documento": json.loads(json.dumps(project, ensure_ascii=False))}
+            "documento": doc}
     _en_segundo_plano(_supabase("POST", "projects", fila, "resolution=merge-duplicates,return=minimal"))
 
 

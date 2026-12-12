@@ -69,7 +69,36 @@ export interface Proyecto {
   vista_previa?: string | null;
   uso: Uso;
   entrega: boolean;
+  proveedor_ia?: string | null;
 }
+
+export interface ConexionIA {
+  id: string;
+  nombre: string;
+  riesgo: "bajo" | "medio" | "alto";
+  conectado: boolean;
+  disponible?: boolean;
+  aviso?: string;
+  proximamente?: boolean;
+  modo_equipo?: boolean;
+}
+
+const sesion = (() => {
+  let s = localStorage.getItem("openforge_sesion");
+  if (!s) {
+    const b = crypto.getRandomValues(new Uint8Array(24));
+    s = btoa(String.fromCharCode(...b)).replace(/[+/]/g, "x").replace(/=+$/g, "");
+    if (s.length < 16) s = `${s}xxxxxxxxxxxxxxxx`.slice(0, 24);
+    localStorage.setItem("openforge_sesion", s);
+  }
+  return s;
+})();
+
+const cabeceras = (extra?: HeadersInit): HeadersInit => ({
+  "Content-Type": "application/json",
+  "X-Sesion": sesion,
+  ...extra,
+});
 
 async function json<T>(r: Response): Promise<T> {
   if (!r.ok) {
@@ -90,10 +119,24 @@ async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
 }
 
 const enviar = (ruta: string, cuerpo: unknown) =>
-  pedir(ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+  pedir(ruta, { method: "POST", headers: cabeceras(), body: JSON.stringify(cuerpo) });
+
+export const conexiones = {
+  listar: () => pedir<ConexionIA[]>("/api/conexiones", { headers: cabeceras() }),
+  iniciar: (p: string) =>
+    pedir<{ url: string; codigo?: string; pide_codigo?: boolean }>(`/api/conexiones/${p}/iniciar`, {
+      method: "POST",
+      headers: cabeceras(),
+    }),
+  codigo: (p: string, codigo: string) =>
+    pedir(`/api/conexiones/${p}/codigo`, { method: "POST", headers: cabeceras(), body: JSON.stringify({ codigo }) }),
+  estado: (p: string) => pedir<{ estado: string }>(`/api/conexiones/${p}/estado`, { headers: cabeceras() }),
+  borrar: (p: string) => pedir(`/api/conexiones/${p}`, { method: "DELETE", headers: cabeceras() }),
+};
 
 export const api = {
-  crear: (descripcion: string, modo: Modo) => enviar("/api/projects", { descripcion, modo }) as Promise<{ id: string }>,
+  crear: (descripcion: string, modo: Modo, conexion?: string | null) =>
+    enviar("/api/projects", { descripcion, modo, ...(conexion ? { conexion } : {}) }) as Promise<{ id: string }>,
   proyecto: (id: string) => pedir<Proyecto>(`/api/projects/${id}`),
   responder: (id: string, respuestas: Record<string, string>) => enviar(`/api/projects/${id}/answers`, { respuestas }),
   aprobar: (id: string, repo: string) => enviar(`/api/projects/${id}/approve`, { repo }),
