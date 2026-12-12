@@ -1,0 +1,301 @@
+/* Workspace. Signal fills the phase icons and primary actions only. */
+
+.om-work {
+  --om-ink: #142028;
+  --om-soft: #3c4c54;
+  --om-canvas: #eef3f6;
+  --om-line: #d5e0e6;
+  --om-signal: #0c5c48;
+  --om-signal-ink: #f3faf7;
+  --om-wash-a: #c5e6dc;
+  --om-wash-b: #d7e5f2;
+  --om-ok: #0f7a4d;
+  --om-aviso: #8a5a00;
+  --om-mal: #b42318;
+  --om-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  min-height: 100vh;
+  color: var(--om-ink);
+  background-color: var(--om-canvas);
+  background-image:
+    radial-gradient(560px 300px at 0% 0%, color-mix(in oklch, var(--om-wash-a) 75%, transparent), transparent 70%),
+    radial-gradient(520px 280px at 100% 0%, color-mix(in oklch, var(--om-wash-b) 80%, transparent), transparent 72%);
+  font-family: "Outfit Variable", system-ui, sans-serif;
+  color-scheme: light;
+}
+.om-work::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  background-image: radial-gradient(rgba(20, 32, 40, 0.28) 0.55px, transparent 0.55px);
+  background-size: 4px 4px;
+  mix-blend-mode: multiply;
+}
+.om-col {
+  position: relative;
+  width: min(720px, calc(100% - 32px));
+  margin: 0 auto;
+  padding-bottom: 72px;
+}
+.om-work h1, .om-work h2, .om-work h3, .om-work p { margin: 0; }
+.om-work a { color: var(--om-signal); text-underline-offset: 3px; }
+.om-work h1 {
+  margin-top: 18px;
+  font-size: clamp(1.7rem, 3vw, 2.15rem);
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.om-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 0 8px;
+}
+.om-wordmark {
+  font-family: "Syne", sans-serif;
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: -0.04em;
+  color: var(--om-ink);
+  text-decoration: none;
+}
+.om-top-meta { color: var(--om-soft); font-size: 0.86rem; text-align: right; }
+
+.om-rail-wrap { position: relative; margin-top: 8px; }
+.om-rail {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 16px 0 4px;
+  list-style: none;
+}
+.om-rail-track, .om-rail-bar {
+  position: absolute;
+  top: 34px;
+  height: 2px;
+  border-radius: 99px;
+}
+.om-rail-track {
+  left: 10%;
+  right: 10%;
+  background: var(--om-line);
+}
+.om-rail-bar {
+  left: 10%;
+  width: calc(80% * var(--om-progreso, 0));
+  background: var(--om-signal);
+  transition: width 420ms var(--om-ease);
+}
+.om-fase {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: center;
+}
+.om-fase-icono {
+  --om-fill: 0;
+  position: relative;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  overflow: hidden;
+  border: 1.5px solid var(--om-line);
+  border-radius: 50%;
+  background: white;
+  color: var(--om-soft);
+}
+.om-fase-level {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(var(--om-fill) * 100%);
+  background: color-mix(in oklch, var(--om-signal) 72%, white);
+  transition: height 420ms var(--om-ease);
+}
+.om-fase-glyph { position: relative; z-index: 1; width: 16px; height: 16px; }
+.om-fase.is-activa .om-fase-icono { border-color: var(--om-signal); color: var(--om-ink); }
+.om-fase.is-activa .om-fase-level { animation: om-creep 1.8s ease-in-out infinite alternate; }
+.om-fase.is-tuya .om-fase-icono { border-color: var(--om-signal); color: var(--om-ink); box-shadow: 0 0 0 4px color-mix(in oklch, var(--om-signal) 16%, transparent); }
+.om-fase.is-lista .om-fase-icono { border-color: var(--om-signal); color: var(--om-signal-ink); }
+.om-fase.is-lista .om-fase-level { background: var(--om-signal); }
+.om-fase.is-error .om-fase-icono { border-color: var(--om-mal); color: var(--om-mal); }
+.om-fase.is-error .om-fase-level { background: color-mix(in oklch, var(--om-mal) 28%, white); }
+.om-fase.is-espera { opacity: 0.72; }
+.om-fase-nombre { font-size: 0.78rem; font-weight: 620; line-height: 1.2; }
+.om-fase-detalle { font-size: 0.7rem; line-height: 1.25; color: var(--om-soft); }
+.om-fase.is-activa .om-fase-nombre,
+.om-fase.is-tuya .om-fase-nombre,
+.om-fase.is-lista .om-fase-nombre { color: var(--om-ink); }
+
+@keyframes om-creep {
+  from { height: calc(var(--om-fill) * 78%); }
+  to { height: min(86%, calc((var(--om-fill) + 0.2) * 100%)); }
+}
+
+.om-ahora {
+  margin-top: 18px;
+  color: var(--om-soft);
+  font-size: 1rem;
+  line-height: 1.45;
+}
+.om-stage { animation: om-rise 320ms var(--om-ease) both; }
+@keyframes om-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.om-espera { margin-top: 8px; color: var(--om-soft); font-size: 0.92rem; }
+
+.om-panel { margin-top: 18px; }
+.om-panel h2 { font-size: 1.2rem; font-weight: 640; letter-spacing: -0.02em; }
+.om-work label { display: block; margin: 0 0 8px; font-weight: 600; }
+.om-campo { margin-top: 16px; }
+.om-work input:not([type="radio"]):not([type="checkbox"]),
+.om-work textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--om-line);
+  border-radius: 12px;
+  background: white;
+  color: var(--om-ink);
+  font: inherit;
+}
+.om-work input:focus,
+.om-work textarea:focus {
+  outline: 2px solid var(--om-signal);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+.om-acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
+.om-btn, .om-btn-suave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  padding: 12px 18px;
+  font: inherit;
+  font-weight: 620;
+  text-decoration: none;
+  cursor: pointer;
+}
+.om-btn { border: 0; background: var(--om-signal); color: var(--om-signal-ink); }
+.om-btn:disabled, .om-btn-suave:disabled { opacity: 0.45; cursor: default; }
+.om-btn-suave { border: 1px solid var(--om-line); background: white; color: var(--om-ink); }
+.om-nota { margin-top: 10px; color: var(--om-soft); font-size: 0.86rem; line-height: 1.45; }
+.om-error {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in oklch, var(--om-mal) 8%, white);
+  color: var(--om-mal);
+  font-weight: 600;
+}
+
+.om-opciones { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+.om-opcion {
+  border: 1px solid var(--om-line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+}
+.om-opcion.marcada { border-color: var(--om-signal); background: white; box-shadow: 0 0 0 1px var(--om-signal); }
+.om-opcion.excluida { opacity: 0.72; }
+.om-opcion label {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 14px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.om-opcion.excluida label { cursor: not-allowed; }
+.om-opcion input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--om-signal); }
+.om-opcion .cabeza { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.om-opcion p { margin-top: 4px; color: var(--om-soft); }
+.om-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; color: var(--om-soft); font-size: 0.82rem; }
+.om-lic { border: 1px solid var(--om-line); border-radius: 999px; padding: 1px 8px; }
+.om-puntos { margin-left: auto; font-weight: 700; color: var(--om-signal); }
+.om-insignia, .om-insignia-suave {
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.om-insignia { background: var(--om-signal); color: var(--om-signal-ink); }
+.om-insignia-suave { background: color-mix(in oklch, var(--om-signal) 12%, white); color: var(--om-signal); }
+.om-criterios { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: 0.86rem; }
+.om-criterios .ok { color: var(--om-ok); }
+.om-criterios .mal { color: var(--om-aviso); }
+.om-aviso-txt { display: block; margin-top: 8px; color: var(--om-mal); font-size: 0.86rem; }
+
+.om-veredicto { font-size: 1.35rem; letter-spacing: -0.03em; }
+.om-veredicto.funciona { color: var(--om-ok); }
+.om-veredicto.funciona_con_avisos { color: var(--om-aviso); }
+.om-veredicto.no_funciona { color: var(--om-mal); }
+.om-previa {
+  width: 100%;
+  height: 480px;
+  margin-top: 16px;
+  border: 1px solid var(--om-line);
+  border-radius: 16px;
+  background: white;
+}
+.om-bloque { margin-top: 26px; }
+.om-bloque h3 { font-size: 1rem; font-weight: 650; }
+.om-checks, .om-lista { list-style: none; margin: 8px 0 0; padding: 0; }
+.om-checks li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--om-line);
+}
+.om-checks p, .om-lista p { margin-top: 2px; color: var(--om-soft); font-size: 0.9rem; }
+.om-checks small, .om-work code { color: var(--om-soft); font-size: 0.78rem; }
+.om-marca-ok { color: var(--om-ok); font-weight: 700; }
+.om-marca-aviso { color: var(--om-aviso); font-weight: 700; }
+.om-marca-mal { color: var(--om-mal); font-weight: 700; }
+.om-lista li { padding: 10px 0; border-bottom: 1px solid var(--om-line); }
+.om-lista .alta strong { color: var(--om-mal); }
+.om-lista .mal { color: var(--om-soft); }
+.om-work code { font-family: ui-monospace, monospace; }
+
+.om-details { margin-top: 22px; }
+.om-details summary { cursor: pointer; font-weight: 620; }
+.om-details p, .om-details li { color: var(--om-soft); font-size: 0.9rem; }
+.om-bitacora { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.om-bitacora strong { color: var(--om-ink); font-weight: 620; }
+.om-req {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 8px 12px;
+  margin: 12px 0 0;
+}
+.om-req dt { color: var(--om-soft); }
+.om-req dd { margin: 0; }
+.om-muestras { display: inline-block; width: 18px; height: 18px; margin-right: 6px; border: 1px solid var(--om-line); border-radius: 5px; vertical-align: middle; }
+
+@media (max-width: 560px) {
+  .om-fase-detalle { display: none; }
+  .om-top { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .om-top-meta { text-align: left; }
+  .om-req { grid-template-columns: 1fr; }
+  .om-puntos { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .om-stage, .om-fase.is-activa .om-fase-level, .om-rail-bar, .om-fase-level {
+    animation: none !important;
+    transition: none !important;
+  }
+}
