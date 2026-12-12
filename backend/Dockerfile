@@ -6,8 +6,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
  && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
  && apt-get install -y --no-install-recommends nodejs && rm -rf /var/lib/apt/lists/*
 
-# CLIs de suscripción (pesan ~300–600 MB). Si alguna falla el build, coméntala.
-RUN npm install -g @anthropic-ai/claude-code @google/gemini-cli @openai/codex \
+# CLIs de suscripción. Codex necesita el paquete de plataforma (linux-x64) o el binario stub falla.
+RUN npm install -g @anthropic-ai/claude-code @google/gemini-cli \
+ && CODEX_V=$(npm view @openai/codex version) \
+ && npm install -g "@openai/codex@${CODEX_V}" "@openai/codex@${CODEX_V}-linux-x64" \
+ && codex --version \
  && npm cache clean --force
 
 RUN useradd -m -u 1000 user

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 from typing import ClassVar
 
 from pydantic import BaseModel, ValidationError
@@ -75,7 +76,16 @@ class ProveedorCLI:
     RE_CODIGO = re.compile(r"\b[A-Z0-9]{4,5}-[A-Z0-9]{4,6}\b")
 
     def disponible(self) -> bool:
-        return bool(self.BIN and shutil.which(self.BIN))
+        if not (self.BIN and shutil.which(self.BIN)):
+            return False
+        if self.ID != "codex":
+            return True
+        # El wrapper de npm existe aunque falte el binario linux-x64
+        try:
+            r = subprocess.run([self.BIN, "--version"], capture_output=True, text=True, timeout=15)
+            return r.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
 
     def entorno(self, sid: str) -> dict:
         return sesiones.entorno(sid, self.ID)
@@ -100,8 +110,8 @@ class ProveedorCLI:
         self._matar_login(sid)
         sesiones.home(sid, self.ID)
         env = self.entorno(sid)
-        # Fuerza salida en texto plano (sin hipervínculos OSC8 rotos) cuando la CLI lo respeta
-        env = {**env, "TERM": "dumb", "NO_COLOR": "1", "CI": "1", "COLORTERM": ""}
+        # Texto plano; no poner CI=1: algunas CLIs omiten el flujo device-auth en CI.
+        env = {**env, "TERM": "xterm-256color", "NO_COLOR": "1", "COLORTERM": ""}
         try:
             hijo = pexpect.spawn(
                 self.CMD_LOGIN[0],
@@ -134,6 +144,9 @@ class ProveedorCLI:
                 m = self.RE_CODIGO.search(limpio)
                 if m:
                     codigo = m.group(0)
+            # Si hay código de dispositivo pero no URL, armar la de OpenAI
+            if url is None and codigo and self.ID == "codex":
+                url = f"https://auth.openai.com/codex/device"
             if url and (codigo or not self.PIDE_CODIGO):
                 break
             if url and self.PIDE_CODIGO:
@@ -141,7 +154,13 @@ class ProveedorCLI:
         if not url:
             self._matar_login(sid)
             sesiones.borrar(sid, self.ID)
-            raise RuntimeError(f"{self.NOMBRE}: la CLI no mostró el link de login (¿falta TTY o el binario falló?)")
+            limpio = _limpiar_ansi(buf)[-400:]
+            if "Missing optional dependency" in limpio or "codex-linux" in limpio:
+                raise RuntimeError(f"{self.NOMBRE}: falta el binario nativo de Codex en la imagen; hay que redesplegar el Dockerfile")
+            raise RuntimeError(
+                f"{self.NOMBRE}: la CLI no mostró el link de login"
+                + (f" (salida: {limpio!r})" if limpio.strip() else " (sin salida; ¿binario roto o sin TTY?)")
+            )
         sesiones.tocar(sid, self.ID)
         return {"url": url, "codigo": codigo, "pide_codigo": self.PIDE_CODIGO}
 
