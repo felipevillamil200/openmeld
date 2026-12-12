@@ -144,7 +144,7 @@ async def responder(pid: str, body: Respuestas, tasks: BackgroundTasks):
 
 
 @app.post("/api/projects/{pid}/approve", tags=["Proyectos"], summary="Aprobar la base", description="""Solo con `status = esperando_aprobacion`. El repo debe estar entre `candidatos` y no estar excluido (422). Lanza Adaptador, validación y Tester.""")
-async def aprobar(pid: str, body: Eleccion, tasks: BackgroundTasks):
+async def aprobar(pid: str, body: Eleccion, request: Request, tasks: BackgroundTasks):
     p = _proyecto(pid)
     if p["status"] != "esperando_aprobacion":
         raise HTTPException(409, "Este proyecto no está esperando tu elección.")
@@ -156,7 +156,10 @@ async def aprobar(pid: str, body: Eleccion, tasks: BackgroundTasks):
     await store.update(pid, status="trabajando", elegido=body.repo)
     await store.add_event(pid, {"t": _ahora(), "agente": "Tú", "estado": "listo",
                                 "mensaje": f"Elegiste {body.repo}", "datos": None})
-    tasks.add_task(orquestador.construir, pid, body.repo, API_URL)
+    # Preferir la URL real del request (proxy/puerto) sobre API_URL estático
+    base = str(request.base_url).rstrip("/")
+    api_url = os.getenv("API_URL") or base or API_URL
+    tasks.add_task(orquestador.construir, pid, body.repo, api_url)
     return {"ok": True}
 
 

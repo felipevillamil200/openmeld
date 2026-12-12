@@ -25,12 +25,13 @@ class GeminiCLI(ProveedorCLI):
     RE_CODIGO = __import__("re").compile(r"\b[0-9]{4}[- ]?[0-9]{4}\b|\b[A-Z0-9]{4}-[A-Z0-9]{4,6}\b")
 
     async def _hay_credenciales(self, sid: str) -> bool:
+        # Solo archivos (rápido). No lanzar CLI status: suma segundos al listar conexiones.
         h = sesiones.home(sid, self.ID)
         for rel in (".gemini/oauth_creds.json", ".gemini/google_accounts.json", ".config/gemini/oauth_creds.json"):
             p = h / rel
             if p.is_file() and p.stat().st_size > 0:
                 return True
-        return await super()._hay_credenciales(sid)
+        return False
 
     def comando(self, system: str, prompt: str, schema: type[BaseModel], max_tokens: int):
         texto = f"{system}\n\n{prompt}{instruccion_esquema(schema)}"

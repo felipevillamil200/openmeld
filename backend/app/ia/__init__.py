@@ -65,7 +65,7 @@ def estado() -> dict:
                 "login_publico": getattr(p, "LOGIN_PUBLICO", True),
             }
             for k, p in CLIS.items()
-        ],
+        ],  # solo cursor + gemini
         "tareas": {t: proveedor_para(t) for t in TAREAS},
         "tope_tokens_por_proyecto": TOPE_POR_PROYECTO,
     }

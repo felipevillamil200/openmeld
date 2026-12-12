@@ -1,4 +1,4 @@
-"""Endpoints para conectar suscripciones de IA vía CLI (header X-Sesion)."""
+"""Endpoints para conectar Cursor / Gemini (header X-Sesion)."""
 from __future__ import annotations
 
 import asyncio
@@ -11,12 +11,6 @@ from .ia.proveedores import CLIS
 
 router = APIRouter(prefix="/api/conexiones", tags=["Conexiones IA"])
 
-# Antigravity: login headless / keyring poco documentado y alto riesgo de ban (sección 6).
-PROXIMAMENTE = [
-    {"id": "antigravity", "nombre": "Antigravity", "riesgo": "alto", "conectado": False, "disponible": False,
-     "aviso": "Próximamente. Login headless poco documentado; Google ha sancionado cuentas por proxies.", "proximamente": True},
-]
-
 
 def _sid(x_sesion: str | None) -> str:
     try:
@@ -28,7 +22,7 @@ def _sid(x_sesion: str | None) -> str:
 def _prov(nombre: str):
     p = CLIS.get(nombre)
     if p is None:
-        raise HTTPException(404, f"Proveedor «{nombre}» no existe")
+        raise HTTPException(404, f"Proveedor «{nombre}» no disponible (solo cursor y gemini)")
     return p
 
 
@@ -39,37 +33,30 @@ class CodigoBody(BaseModel):
 @router.get("", summary="Listar proveedores de conexión")
 async def listar(x_sesion: str | None = Header(default=None, alias="X-Sesion")):
     sid = _sid(x_sesion)
-    sesiones.limpiar_viejas()
-    out = []
-    for p in CLIS.values():
-        conectado = await p.conectado(sid)
-        login_publico = getattr(p, "LOGIN_PUBLICO", True)
-        item = {
+    # No bloquear la UI: comprobaciones en paralelo y con tope corto
+    async def _item(p):
+        try:
+            conectado = await asyncio.wait_for(p.conectado(sid), timeout=2.5)
+        except (asyncio.TimeoutError, Exception):
+            conectado = False
+        return {
             "id": p.ID,
             "nombre": p.NOMBRE,
             "riesgo": p.RIESGO,
             "conectado": conectado,
-            "disponible": p.disponible() and login_publico,
+            "disponible": p.disponible(),
             "aviso": p.AVISO,
             "proximamente": False,
-            "login_publico": login_publico,
+            "login_publico": getattr(p, "LOGIN_PUBLICO", True),
         }
-        if p.ID == "claude" and getattr(p, "token_equipo", lambda: False)():
-            item["modo_equipo"] = True
-            item["conectado"] = True
-            item["disponible"] = True  # token del equipo en el servidor, sin login web
-        out.append(item)
-    out.extend(PROXIMAMENTE)
-    return out
+
+    return list(await asyncio.gather(*[_item(p) for p in CLIS.values()]))
 
 
 @router.post("/{proveedor}/iniciar", summary="Iniciar login de la CLI")
 async def iniciar(proveedor: str, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
     sid = _sid(x_sesion)
     p = _prov(proveedor)
-    if proveedor == "claude":
-        # Parte 6: dejamos el login solo para el equipo; el aviso va en la UI.
-        pass
     try:
         return await p.iniciar(sid)
     except RuntimeError as exc:
@@ -92,10 +79,14 @@ async def codigo(proveedor: str, body: CodigoBody, x_sesion: str | None = Header
 async def estado(proveedor: str, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
     sid = _sid(x_sesion)
     p = _prov(proveedor)
-    if await p.conectado(sid):
+    try:
+        ok = await asyncio.wait_for(p.conectado(sid), timeout=3.0)
+    except (asyncio.TimeoutError, Exception):
+        ok = False
+    if ok:
         return {"estado": "conectado"}
     from .ia.proveedores import base as base_mod
-    if (sid, p.ID) in base_mod._LOGINS:  # noqa: SLF001 — login en curso
+    if (sid, p.ID) in base_mod._LOGINS:  # noqa: SLF001
         return {"estado": "pendiente"}
     return {"estado": "pendiente"}
 

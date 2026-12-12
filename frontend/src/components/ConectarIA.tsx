@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { conexiones, type ConexionIA } from "../api";
 
-export type EleccionIA = "prueba" | string;
+export type EleccionIA = "prueba" | "cursor" | "gemini" | string;
 
 type Props = {
   valor: EleccionIA;
@@ -13,16 +13,11 @@ type Props = {
   disabled?: boolean;
 };
 
-const RIESGO: Record<string, string> = {
-  bajo: "Riesgo bajo",
-  medio: "Riesgo medio",
-  alto: "Riesgo alto",
-};
-
 export default function ConectarIA({ valor, onElegir, disabled }: Props) {
   const [lista, setLista] = useState<ConexionIA[]>([]);
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(true);
+  const [conectando, setConectando] = useState<string | null>(null);
   const [modal, setModal] = useState<{
     id: string;
     url: string;
@@ -31,6 +26,7 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
   } | null>(null);
   const [codigoPegado, setCodigoPegado] = useState("");
   const [esperando, setEsperando] = useState(false);
+  const [comprobando, setComprobando] = useState(false);
 
   const refrescar = useCallback(async () => {
     try {
@@ -48,6 +44,7 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
     void refrescar();
   }, [refrescar]);
 
+  // Poll suave solo mientras el modal está abierto (no cierra por timeouts cortos)
   useEffect(() => {
     if (!modal || !esperando) return;
     let vivos = true;
@@ -62,30 +59,30 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
           onElegir(modal.id);
         }
       } catch {
-        /* el poll sigue */
+        /* sigue */
       }
-    }, 2000);
-    const to = window.setTimeout(() => {
-      setEsperando(false);
-      setError("Se agotó el tiempo de espera del login. Inténtalo de nuevo.");
-      setModal(null);
-    }, 10 * 60 * 1000);
+    }, 3000);
     return () => {
       vivos = false;
       window.clearInterval(t);
-      window.clearTimeout(to);
     };
   }, [modal, esperando, onElegir, refrescar]);
 
   async function conectar(id: string) {
     setError("");
+    setConectando(id);
     try {
       const r = await conexiones.iniciar(id);
+      if (!r.url || !/^https:\/\//i.test(r.url)) {
+        throw new Error("La API no devolvió un link de autorización válido");
+      }
       setCodigoPegado("");
       setModal({ id, ...r });
       setEsperando(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo iniciar el login");
+    } finally {
+      setConectando(null);
     }
   }
 
@@ -109,16 +106,48 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
     }
   }
 
+  async function comprobarAhora() {
+    if (!modal) return;
+    setComprobando(true);
+    setError("");
+    try {
+      const { estado } = await conexiones.estado(modal.id);
+      if (estado === "conectado") {
+        setEsperando(false);
+        const id = modal.id;
+        setModal(null);
+        await refrescar();
+        onElegir(id);
+      } else {
+        setError("Todavía no aparece la sesión. Termina el login en la pestaña de Cursor/Google y pulsa otra vez.");
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo comprobar");
+    } finally {
+      setComprobando(false);
+    }
+  }
+
+  function abrirAuth(url: string) {
+    const w = window.open(url, "_blank", "noopener,noreferrer");
+    if (!w) {
+      setError("El navegador bloqueó la ventana. Copia el link y ábrelo manualmente.");
+    }
+  }
+
   function copiar(texto: string) {
-    void navigator.clipboard?.writeText(texto);
+    void navigator.clipboard?.writeText(texto).then(
+      () => setError(""),
+      () => setError("No se pudo copiar; selecciona el link a mano."),
+    );
   }
 
   return (
     <fieldset className="min-w-0 space-y-3" disabled={disabled}>
       <legend className="mb-1 text-xs font-medium text-muted-foreground">Usar IA</legend>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Cada persona conecta <strong>su propia</strong> suscripción: prioriza <strong>Cursor</strong> (la más completa),
-        o ChatGPT / Gemini. Claude no admite login de terceros. Si falla la CLI, sigue en modo de prueba.
+        Solo <strong>Cursor</strong> o <strong>Gemini (Google)</strong>, con la cuenta de cada persona.
+        Si falla el login, usa modo de prueba.
       </p>
 
       <div className="grid gap-2">
@@ -126,7 +155,7 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
           <input className="mt-1" type="radio" name="ia" checked={valor === "prueba"} onChange={() => onElegir("prueba")} />
           <span>
             <span className="block text-sm font-medium">Modo de prueba</span>
-            <span className="text-xs text-muted-foreground">Sin suscripción. Respaldo determinista (recomendado si el servidor está dormido).</span>
+            <span className="text-xs text-muted-foreground">Sin suscripción. Rápido y estable para el demo.</span>
           </span>
         </label>
 
@@ -141,7 +170,7 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
                   type="radio"
                   name="ia"
                   checked={valor === p.id}
-                  disabled={Boolean(p.proximamente) || (!p.conectado && !p.disponible)}
+                  disabled={!p.conectado}
                   onChange={() => {
                     if (p.conectado) onElegir(p.id);
                   }}
@@ -149,28 +178,26 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{p.nombre}</span>
-                    <Badge variant="outline" className="text-[10px]">{RIESGO[p.riesgo] ?? p.riesgo}</Badge>
+                    <Badge variant="outline" className="text-[10px]">{p.riesgo === "bajo" ? "Riesgo bajo" : p.riesgo === "alto" ? "Riesgo alto" : "Riesgo medio"}</Badge>
                     {p.conectado && (
                       <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
                         <CheckCircle2 className="size-3.5" aria-hidden /> Conectado
                       </span>
                     )}
-                    {p.proximamente && <Badge variant="outline">Próximamente</Badge>}
-                    {p.modo_equipo && <Badge variant="outline">Cuenta del equipo</Badge>}
                   </span>
                   {p.aviso && <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{p.aviso}</span>}
-                  {!p.disponible && !p.proximamente && (
-                    <span className="mt-1 block text-xs text-amber-700">CLI no instalada en este servidor (hace falta redesplegar el backend).</span>
+                  {!p.disponible && (
+                    <span className="mt-1 block text-xs text-amber-700">CLI no disponible en este servidor ahora.</span>
                   )}
                 </span>
               </label>
               <div className="flex shrink-0 gap-1.5">
-                {!p.proximamente && !p.conectado && p.login_publico !== false && (
-                  <Button type="button" size="sm" variant="outline" disabled={!p.disponible || disabled} onClick={() => void conectar(p.id)}>
-                    Conectar
+                {!p.conectado && (
+                  <Button type="button" size="sm" variant="outline" disabled={!p.disponible || disabled || conectando === p.id} onClick={() => void conectar(p.id)}>
+                    {conectando === p.id ? "Abriendo…" : "Conectar"}
                   </Button>
                 )}
-                {!p.proximamente && p.conectado && !p.modo_equipo && (
+                {p.conectado && (
                   <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => void desconectar(p.id)} aria-label={`Desconectar ${p.nombre}`}>
                     <Unplug className="size-3.5" aria-hidden />
                   </Button>
@@ -184,19 +211,32 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
       {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-2 text-xs text-destructive">{error}</p>}
 
       {modal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="login-ia-titulo">
-          <Card className="w-full max-w-md gap-0 p-5 shadow-lg">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="login-ia-titulo"
+          onMouseDown={(e) => {
+            // no cerrar al hacer clic fuera: el login tarda y se perdía el link
+            e.stopPropagation();
+          }}
+        >
+          <Card className="w-full max-w-md gap-0 p-5 shadow-lg" onMouseDown={(e) => e.stopPropagation()}>
             <h2 id="login-ia-titulo" className="text-base font-semibold">Conectar {lista.find((x) => x.id === modal.id)?.nombre ?? modal.id}</h2>
-            <p className="mt-2 text-sm text-muted-foreground">Abre el enlace, autoriza con una cuenta del equipo y espera a que aparezca «Conectado».</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              1) Abre el link 2) autoriza con <strong>tu</strong> cuenta 3) vuelve y pulsa «Ya autoricé».
+            </p>
             <div className="mt-4 flex flex-col gap-2">
-              <a
-                href={modal.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"
-              >
+              <Button type="button" className="w-full gap-2" onClick={() => abrirAuth(modal.url)}>
                 Abrir autorización <ExternalLink className="size-4" aria-hidden />
-              </a>
+              </Button>
+              <div className="rounded-lg border border-border bg-muted/40 p-2">
+                <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Link (cópialo si la ventana se bloquea)</p>
+                <p className="break-all font-mono text-[11px] leading-snug">{modal.url}</p>
+                <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => copiar(modal.url)}>
+                  <Copy className="size-3.5" aria-hidden /> Copiar link
+                </Button>
+              </div>
               {modal.codigo && (
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
                   <code className="text-lg font-semibold tracking-widest">{modal.codigo}</code>
@@ -225,18 +265,14 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
               )}
             </div>
             <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" aria-hidden /> Esperando autorización…
+              <Loader2 className="size-3.5 animate-spin" aria-hidden /> Esperando… (también puedes comprobar a mano)
             </p>
-            <div className="mt-4 flex justify-end">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setModal(null);
-                  setEsperando(false);
-                }}
-              >
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => { setModal(null); setEsperando(false); }}>
                 Cancelar
+              </Button>
+              <Button type="button" variant="outline" disabled={comprobando} onClick={() => void comprobarAhora()}>
+                {comprobando ? "Comprobando…" : "Ya autoricé"}
               </Button>
             </div>
           </Card>
