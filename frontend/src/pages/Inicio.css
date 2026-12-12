@@ -1,62 +1,77 @@
-/* Codex/ChatGPT light + Deska glass on composer */
+/* Codex product chrome — white canvas, hairline composer, soft ambient */
 .om-saas {
-  --om-ink: #0a0a0a;
+  --codex-bg: #ffffff;
+  --codex-bg2: #f5f5f7;
+  --codex-line: #e5e5e7;
+  --codex-ink: #1a1a1a;
+  --codex-dim: #5c5c62;
+  --codex-accent: #0a84ff;
   color-scheme: light;
+  color: var(--codex-ink);
   background:
-    radial-gradient(1000px 480px at 50% -12%, rgba(24, 24, 27, 0.07), transparent 58%),
-    radial-gradient(720px 400px at 100% 0%, rgba(59, 130, 246, 0.07), transparent 55%),
-    radial-gradient(600px 320px at 0% 40%, rgba(15, 23, 42, 0.04), transparent 50%),
-    hsl(var(--background, 0 0% 100%));
+    radial-gradient(900px 420px at 50% -12%, rgba(10, 132, 255, 0.06), transparent 55%),
+    var(--codex-bg);
 }
 
 .om-saas .om-composer {
-  background: var(--om-glass);
-  backdrop-filter: var(--om-glass-blur);
-  -webkit-backdrop-filter: var(--om-glass-blur);
-  box-shadow: inset 0 0 0 1px var(--om-hairline), var(--om-shadow-glass);
+  border-radius: 22px !important;
   border-color: transparent !important;
+  background: var(--codex-bg) !important;
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--codex-ink) 14%, transparent),
+    0 0 28px rgba(13, 13, 13, 0.06);
+  transition: box-shadow 160ms ease;
 }
 
 .om-saas .om-composer:focus-within {
-  box-shadow: inset 0 0 0 1px var(--om-hairline-strong), var(--om-shadow-glass);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--codex-accent) 55%, transparent),
+    0 0 0 4px rgba(10, 132, 255, 0.14),
+    0 12px 36px -16px rgba(13, 13, 13, 0.18);
 }
 
 .om-saas .om-step-glass {
-  background: var(--om-glass);
-  backdrop-filter: var(--om-glass-blur-soft);
-  -webkit-backdrop-filter: var(--om-glass-blur-soft);
-  box-shadow: inset 0 0 0 1px var(--om-hairline);
   border: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--codex-bg) 70%, transparent);
+  backdrop-filter: blur(20px) saturate(1.1);
+  -webkit-backdrop-filter: blur(20px) saturate(1.1);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--codex-ink) 8%, transparent);
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+.om-saas .om-step-glass:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--codex-ink) 12%, transparent),
+    0 14px 30px -18px rgba(13, 13, 13, 0.28);
 }
 
 .om-saas .om-chip-glass {
-  background: var(--om-glass-strong);
-  backdrop-filter: var(--om-glass-blur-soft);
-  -webkit-backdrop-filter: var(--om-glass-blur-soft);
-  box-shadow: inset 0 0 0 1px var(--om-hairline);
+  border: 0 !important;
+  background: var(--codex-bg2) !important;
+  box-shadow: inset 0 0 0 0.5px var(--codex-line);
+  transition: transform 120ms ease, background 120ms ease;
+}
+.om-saas .om-chip-glass:hover {
+  transform: translateY(-1px);
+  background: #ececed !important;
+}
+.om-saas .om-chip-glass:active {
+  transform: scale(0.97);
 }
 
 .om-enter {
   animation: om-rise 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-.om-enter-delay { animation-delay: 80ms; }
-.om-enter-delay-2 { animation-delay: 160ms; }
+.om-enter-delay { animation-delay: 70ms; }
+.om-enter-delay-2 { animation-delay: 140ms; }
 
 @keyframes om-rise {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .om-enter, .om-enter-delay, .om-enter-delay-2 { animation: none; }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .om-saas .om-composer,
-  .om-saas .om-step-glass,
-  .om-saas .om-chip-glass {
-    background: var(--card);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
+  .om-saas .om-step-glass, .om-saas .om-chip-glass { transition: none; }
 }

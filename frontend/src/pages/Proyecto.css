@@ -15,9 +15,9 @@
   --om-ease: cubic-bezier(0.16, 1, 0.3, 1);
   min-height: 100vh;
   color: var(--om-ink);
-  background-color: var(--om-canvas);
+  background-color: #ffffff;
   background-image:
-    radial-gradient(720px 360px at 50% -8%, rgba(59, 130, 246, 0.06), transparent 58%),
+    radial-gradient(720px 360px at 50% -8%, rgba(10, 132, 255, 0.05), transparent 58%),
     radial-gradient(520px 280px at 100% 0%, rgba(24, 24, 27, 0.03), transparent 70%);
   font-family: "Geist Variable", system-ui, sans-serif;
   color-scheme: light;

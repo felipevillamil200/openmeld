@@ -67,7 +67,7 @@ export default function Inicio() {
           <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
             OpenMeld
           </p>
-          <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl md:text-[2.75rem] md:leading-[1.1]">
+          <h1 className="text-balance text-[2rem] font-semibold tracking-tight sm:text-4xl md:text-[2.85rem] md:leading-[1.08]">
             ¿Qué quieres construir hoy?
           </h1>
           <p className="mx-auto max-w-lg text-pretty text-sm text-muted-foreground sm:text-base">
