@@ -40,7 +40,9 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
       setLista(data);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudieron listar las conexiones");
+      // Sin API local (preview sin proxy) no ensuciamos el composer con 502.
+      setError("");
+      setLista([]);
     } finally {
       setCargando(false);
     }
