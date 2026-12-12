@@ -84,7 +84,6 @@ export default function Landing() {
               Deskathon 2026 · MVP tiendas
               <ArrowUpRight size={14} aria-hidden="true" />
             </a>
-            <p className="oml-hook">Gancho</p>
             <h1 id="oml-title">
               Antes de quemar tokens,
               <span>descubre si el código ya existe.</span>
