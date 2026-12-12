@@ -2,6 +2,11 @@ import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { MessageCircle, PenLine, Scale, Search, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Message, MessageContent } from "@/components/ui/message";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { api, type Candidato, type EventoAgente, type Proyecto as P, type Resultado } from "../api";
 import "./Proyecto.css";
 
@@ -186,7 +191,7 @@ export default function Proyecto() {
           {proyecto?.status === "entrevista" && <Entrevista proyecto={proyecto} alResponder={seguir} />}
           {proyecto?.status === "esperando_aprobacion" && <Eleccion proyecto={proyecto} alElegir={seguir} />}
           {proyecto?.status === "listo" && <Entrega proyecto={proyecto} />}
-          {status === "trabajando" && <p className="om-espera">Puedes dejar esta página abierta.</p>}
+          {status === "trabajando" && <Buscando eventos={eventos} />}
           {status === "error" && <p className="om-error" role="alert">{error?.mensaje || proyecto?.error || "Algo se detuvo."}</p>}
         </div>
 
@@ -194,6 +199,24 @@ export default function Proyecto() {
         {proyecto?.requisitos && <RequisitosVista r={proyecto.requisitos} />}
       </div>
     </main>
+  );
+}
+
+function Buscando({ eventos }: { eventos: EventoAgente[] }) {
+  const ultimo = [...eventos].reverse().find((e) => !oculto(e.agente));
+  const pista = ultimo?.mensaje || "Buscando bases open source…";
+  return (
+    <div className="om-buscar" aria-live="polite">
+      <div className="om-scan" aria-hidden="true" />
+      <p className="om-buscar-msg">{pista}</p>
+      <div className="om-buscar-skel">
+        <Skeleton className="h-4 w-[72%]" />
+        <Skeleton className="h-4 w-[58%]" />
+        <Skeleton className="h-4 w-[84%]" />
+        <Skeleton className="mt-2 h-20 w-full rounded-xl" />
+      </div>
+      <p className="om-espera">Puedes dejar esta página abierta.</p>
+    </div>
   );
 }
 
@@ -211,17 +234,39 @@ function Entrevista({ proyecto, alResponder }: { proyecto: P; alResponder: () =>
   }
 
   return (
-    <form className="om-panel" onSubmit={enviar}>
+    <form className="om-panel om-chat" onSubmit={enviar}>
       <h2>Unas preguntas fáciles</h2>
-      {preguntas.map((q) => (
-        <div className="om-campo" key={q.id}>
-          <label htmlFor={q.id}>{q.pregunta}</label>
-          <input id={q.id} placeholder={`Por ejemplo: ${q.ejemplo}`} value={resp[q.id] ?? ""}
-            onChange={(e) => setResp({ ...resp, [q.id]: e.target.value })} />
-        </div>
-      ))}
+      <div className="om-thread">
+        {preguntas.map((q) => (
+          <div key={q.id} className="om-turn">
+            <Message>
+              <MessageContent className="gap-2">
+                <p className="om-agent-line">{q.pregunta}</p>
+              </MessageContent>
+            </Message>
+            <Message align="end">
+              <MessageContent>
+                <Bubble align="end" variant="muted">
+                  <BubbleContent className="w-full min-w-[min(100%,18rem)] p-0">
+                    <Input
+                      id={q.id}
+                      className="border-0 bg-transparent shadow-none focus-visible:ring-0"
+                      placeholder={`Por ejemplo: ${q.ejemplo}`}
+                      value={resp[q.id] ?? ""}
+                      onChange={(e) => setResp({ ...resp, [q.id]: e.target.value })}
+                      aria-label={q.pregunta}
+                    />
+                  </BubbleContent>
+                </Bubble>
+              </MessageContent>
+            </Message>
+          </div>
+        ))}
+      </div>
       <div className="om-acciones">
-        <button className="om-btn" disabled={!listas || enviando}>{enviando ? "Enviando…" : "Ver opciones"}</button>
+        <Button type="submit" className="rounded-full" disabled={!listas || enviando}>
+          {enviando ? "Enviando…" : "Ver opciones"}
+        </Button>
       </div>
     </form>
   );
