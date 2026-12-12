@@ -55,37 +55,31 @@ class CursorCLI(ProveedorCLI):
         return env
 
     async def _hay_credenciales(self, sid: str) -> bool:
-        """Solo archivos de auth en el HOME de ESTA sesión.
+        """Solo auth.json real de la CLI (accessToken).
 
-        No confiamos en `agent status` a solas: a veces sale 0 / texto confuso y la UI
-        marcaba «Conectado» sin login real.
+        Importante: NO escanear todo `.cursor/*.json`. Al hacer `agent login`, Cursor
+        escribe `statsig-cache.json` / `cli-config.json` con la subcadena
+        «access_token» / «email» / «auth» y la UI marcaba «Conectado» sin autorizar.
+        Reproducido contra openforge-api.onrender.com (sesión nueva → iniciar →
+        estado=conectado al instante).
         """
         h = sesiones.home(sid, self.ID)
-        candidatos = []
-        for rel in (
-            ".cursor/cli-config.json",
-            ".cursor/auth.json",
-            ".cursor/auth",
-            ".config/cursor/auth.json",
-            ".config/cursor/cli-config.json",
-        ):
-            candidatos.append(h / rel)
-        # cualquier json bajo .cursor que parezca auth
-        cursor_dir = h / ".cursor"
-        if cursor_dir.is_dir():
-            candidatos.extend(cursor_dir.rglob("*.json"))
-
+        # Rutas oficiales Linux: $XDG_CONFIG_HOME/cursor/auth.json o ~/.cursor/auth.json
+        candidatos = (
+            h / ".config" / "cursor" / "auth.json",
+            h / ".cursor" / "auth.json",
+        )
         for p in candidatos:
-            if not p.is_file() or p.stat().st_size < 40:
+            if not p.is_file() or p.stat().st_size < 20:
                 continue
             try:
-                txt = p.read_text(encoding="utf-8", errors="ignore").lower()
-            except OSError:
+                data = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError, UnicodeError):
                 continue
-            # señales reales de sesión (no configs vacías)
-            if any(k in txt for k in ("access_token", "refresh_token", "apitoken", "api_key", "sessiontoken")):
-                return True
-            if "email" in txt and ("token" in txt or "auth" in txt):
+            if not isinstance(data, dict):
+                continue
+            token = data.get("accessToken") or data.get("access_token")
+            if isinstance(token, str) and len(token.strip()) >= 20:
                 return True
         return False
 

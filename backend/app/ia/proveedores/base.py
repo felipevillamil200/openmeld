@@ -111,6 +111,8 @@ class ProveedorCLI:
             raise RuntimeError("falta pexpect en el servidor") from exc
 
         self._matar_login(sid)
+        # HOME limpio: evita «ya conectado» por restos de un intento anterior
+        sesiones.borrar(sid, self.ID)
         sesiones.home(sid, self.ID)
         env = self.entorno(sid)
         # Texto plano; no poner CI=1: algunas CLIs omiten el flujo device-auth en CI.

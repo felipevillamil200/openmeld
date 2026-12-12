@@ -85,9 +85,6 @@ async def estado(proveedor: str, x_sesion: str | None = Header(default=None, ali
         ok = False
     if ok:
         return {"estado": "conectado"}
-    from .ia.proveedores import base as base_mod
-    if (sid, p.ID) in base_mod._LOGINS:  # noqa: SLF001
-        return {"estado": "pendiente"}
     return {"estado": "pendiente"}
 
 
