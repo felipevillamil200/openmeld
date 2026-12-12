@@ -1,8 +1,7 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { MessageCircle, PenLine, Scale, Search, ShieldCheck, type LucideIcon } from "lucide-react";
-import "@fontsource/syne/700.css";
-import "@fontsource-variable/outfit";
+import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { api, type Candidato, type EventoAgente, type Proyecto as P, type Resultado } from "../api";
 import "./Proyecto.css";
 
@@ -151,7 +150,14 @@ export default function Proyecto() {
           </p>
         </header>
 
-        <div className="om-rail-wrap" role="group" aria-label="Avance del proyecto" style={{ "--om-progreso": String(progreso) } as CSSProperties}>
+        <div className="om-progress-slot">
+          <Progress value={Math.round(progreso * 100)} className="w-full">
+            <ProgressLabel>Avance</ProgressLabel>
+            <ProgressValue />
+          </Progress>
+        </div>
+
+        <div className="om-rail-wrap" role="group" aria-label="Fases del proyecto" style={{ "--om-progreso": String(progreso) } as CSSProperties}>
           <span className="om-rail-track" aria-hidden="true" />
           <span className="om-rail-bar" aria-hidden="true" />
           <ol className="om-rail">

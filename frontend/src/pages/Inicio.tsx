@@ -1,27 +1,23 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, CheckCircle2 } from "lucide-react";
-import "@fontsource/syne/600.css";
-import "@fontsource/syne/700.css";
-import "@fontsource-variable/outfit";
+import { ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
+} from "@/components/ui/input-group";
+import { Separator } from "@/components/ui/separator";
 import { api, type Modo } from "../api";
 import ConectarIA, { type EleccionIA } from "@/components/ConectarIA";
-import "./Inicio.css";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
+import "./Inicio.css";
 
 const EJEMPLOS = [
-  { titulo: "Tienda deportiva", texto: "Una tienda sencilla para mi negocio de artículos deportivos, SportZone." },
-  { titulo: "Marca de café", texto: "Una página para mi marca de café de altura." },
-  { titulo: "Papelería", texto: "Un catálogo claro para mi papelería, con carrito." },
-];
-
-const PASOS = [
-  { titulo: "Cuéntanos", texto: "Qué vendes y cómo quieres que se sienta." },
-  { titulo: "Buscamos", texto: "Miramos algo ya hecho que se parezca." },
-  { titulo: "Eliges", texto: "Te mostramos opciones y tú escoges." },
-  { titulo: "Lo dejamos cerca", texto: "Le ponemos tu nombre y vemos que abra." },
+  "Quiero una tienda simple para SportZone, ropa y calzado deportivo.",
+  "Una página para mi marca de café de altura.",
+  "Catálogo con carrito para mi papelería.",
 ];
 
 export default function Inicio() {
@@ -31,15 +27,18 @@ export default function Inicio() {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const ir = useNavigate();
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const anterior = document.title;
-    document.title = "OpenMeld — Antes de programar";
-    return () => { document.title = anterior; };
+    document.title = "OpenMeld";
+    return () => {
+      document.title = anterior;
+    };
   }, []);
 
-  async function empezar(e: FormEvent) {
-    e.preventDefault();
+  async function empezar(e?: FormEvent) {
+    e?.preventDefault();
     if (enviando || descripcion.trim().length < 10) return;
     setEnviando(true);
     setError("");
@@ -48,145 +47,124 @@ export default function Inicio() {
       const { id } = await api.crear(descripcion.trim(), modo, conexion);
       ir(`/proyecto/${id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No pudimos crear el proyecto. Intenta nuevamente.");
+      setError(err instanceof Error ? err.message : "No pudimos empezar. Intenta de nuevo.");
       setEnviando(false);
     }
   }
 
-  function elegirEjemplo(texto: string) {
-    setDescripcion(texto);
-    setError("");
-    document.getElementById("desc")?.focus();
+  function onKeyDown(ev: KeyboardEvent<HTMLTextAreaElement>) {
+    if (ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      formRef.current?.requestSubmit();
+    }
   }
 
   return (
-    <div className="openmeld-home">
-      <div className="om-sky" aria-hidden="true">
-        <span className="om-blob om-blob-a" />
-        <span className="om-blob om-blob-b" />
-        <svg className="om-grain" xmlns="http://www.w3.org/2000/svg">
-          <filter id="om-grain-filter">
-            <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" stitchTiles="stitch" />
-          </filter>
-          <rect width="100%" height="100%" filter="url(#om-grain-filter)" />
-        </svg>
-      </div>
+    <div className="om-saas min-h-svh bg-background text-foreground">
       <SiteHeader />
-
-      <main>
-        <section className="om-hero" aria-labelledby="hero-titulo">
-          <div className="om-hero-grid">
-            <div className="om-hero-copy om-rise">
-              <svg className="om-mark" viewBox="0 0 420 200" aria-hidden="true">
-                <defs>
-                  <radialGradient id="om-meld" cx="40%" cy="45%" r="60%">
-                    <stop offset="0%" stopColor="var(--om-wash-a)" />
-                    <stop offset="100%" stopColor="var(--om-wash-b)" stopOpacity="0.15" />
-                  </radialGradient>
-                </defs>
-                <circle cx="155" cy="100" r="72" fill="url(#om-meld)" />
-                <circle cx="245" cy="100" r="72" fill="var(--om-wash-b)" opacity="0.55" />
-                <circle cx="155" cy="100" r="72" fill="none" stroke="currentColor" strokeWidth="1.25" />
-                <circle cx="245" cy="100" r="72" fill="none" stroke="currentColor" strokeWidth="1.25" />
-              </svg>
-              <p className="om-kicker">Para tu negocio</p>
-              <h1 id="hero-titulo">Antes de programar,<br />mira lo que ya existe.</h1>
-              <p className="om-lead">Describe tu negocio en una frase. Lo acercamos a algo que ya está hecho.</p>
-              <div className="om-chips" aria-label="Ideas para comenzar">
-                <span className="om-chips-label">Por ejemplo</span>
-                {EJEMPLOS.map(({ titulo, texto }) => (
-                  <Button type="button" variant="outline" size="sm" className="om-chip" key={titulo} disabled={enviando} onClick={() => elegirEjemplo(texto)}>
-                    {titulo}
-                  </Button>
-                ))}
-              </div>
-            </div>
-
-            <Card id="empezar" className="om-form om-rise om-rise-2 gap-0 overflow-visible border-0 p-4 shadow-none ring-0 sm:p-5">
-              <form onSubmit={empezar} aria-busy={enviando} className="space-y-4">
-                <div>
-                  <label className="om-label text-base font-medium" htmlFor="desc">Cuéntanos tu negocio</label>
-                  <textarea id="desc" className="om-textarea mt-2 w-full resize-y rounded-xl border p-3.5 text-sm leading-relaxed" rows={3} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Vendo… y quiero una página sencilla." disabled={enviando} aria-describedby="om-alcance" />
-                </div>
-                <fieldset className="min-w-0">
-                  <legend className="mb-2 text-xs font-medium text-muted-foreground">¿Para qué la quieres?</legend>
-                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
-                    {(["comercial", "personal"] as Modo[]).map((m) => (
-                      <label key={m} className={`om-mode relative flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-2 py-2 text-center text-sm transition-colors ${modo === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-                        <input className="sr-only" type="radio" name="modo" value={m} checked={modo === m} onChange={() => setModo(m)} disabled={enviando} />
-                        {modo === m && <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />}
-                        <span>{m === "comercial" ? "Uso comercial" : "Uso personal"}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{modo === "comercial" ? "Pensado para vender. Revisamos que se pueda usar en un negocio." : "Para ti o para practicar. Hay más opciones, y te avisamos las condiciones."}</p>
-                </fieldset>
-                <ConectarIA valor={iaElegida} onElegir={setIaElegida} disabled={enviando} />
-                {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
-                <div className="flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-                  <p id="om-alcance" className="text-xs leading-relaxed text-muted-foreground">Por ahora, tiendas para negocios pequeños.</p>
-                  <Button type="submit" size="lg" className="om-cta h-11 w-full gap-2 text-sm sm:w-auto sm:px-5" disabled={descripcion.trim().length < 10 || enviando}>
-                    {enviando ? "Iniciando proyecto…" : "Descubrir soluciones"}<ArrowRight aria-hidden="true" />
-                  </Button>
-                </div>
-              </form>
-            </Card>
-          </div>
-        </section>
-
-        <div className="om-shell">
-          <p className="om-franja">
-            <span>Algo que ya existe</span>
-            <span>Tú ves por qué se eligió</span>
-            <span>Te lo llevas</span>
+      <main className="om-saas-main mx-auto flex w-full max-w-3xl flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-16">
+        <div className="om-enter space-y-3 text-center">
+          <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
+            OpenMeld
           </p>
-
-          <section id="por-que" className="om-porque">
-            <div>
-              <p className="om-kicker">Por qué así</p>
-              <h2>Tu idea no tiene que nacer en blanco.</h2>
-              <p>Pedir que lo armen todo desde cero da muchas vueltas. Aquí partes de algo que ya funciona y lo acercamos a lo que vendes.</p>
-              <p><strong>Tú decides. Nosotros hacemos el trabajo pesado.</strong></p>
-            </div>
-            <div className="om-contraste">
-              <div>
-                <h3>Desde cero</h3>
-                <p>Contar la idea, esperar, corregir, y volver a empezar.</p>
-              </div>
-              <div>
-                <h3>Con OpenMeld</h3>
-                <p>Cuentas, miramos, eliges y lo dejamos parecido a tu negocio.</p>
-              </div>
-            </div>
-          </section>
-
-          <section id="como-funciona" className="om-como">
-            <p className="om-kicker">Cómo va</p>
-            <h2>Cuatro pasos, en castellano llano.</h2>
-            <p>Sin letras chicas. Tú respondes; el resto avanza solo.</p>
-            <ol className="om-pasos">
-              {PASOS.map(({ titulo, texto }, i) => (
-                <li key={titulo}>
-                  <span>{String(i + 1).padStart(2, "0")}</span>
-                  <h3>{titulo}</h3>
-                  <p>{texto}</p>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <section className="om-cierre">
-            <div>
-              <h2>Cuando quieras, empezamos.</h2>
-              <p>Una frase sobre tu negocio basta para el primer paso.</p>
-            </div>
-            <Button type="button" size="lg" className="h-11 shrink-0 gap-2 px-5" onClick={() => document.getElementById("desc")?.focus()}>
-              Comenzar a descubrir <ArrowRight aria-hidden="true" />
-            </Button>
-          </section>
+          <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl md:text-[2.75rem] md:leading-[1.1]">
+            ¿Qué quieres construir hoy?
+          </h1>
+          <p className="mx-auto max-w-lg text-pretty text-sm text-muted-foreground sm:text-base">
+            Cuéntalo en una frase. Buscamos algo que ya exista, lo adaptamos a tu negocio y te lo dejamos listo.
+          </p>
         </div>
-      </main>
 
+        <form
+          ref={formRef}
+          onSubmit={empezar}
+          className="om-enter om-enter-delay mt-8 space-y-3"
+          aria-busy={enviando}
+        >
+          {/* Prompt Input pattern — shadcn AI elements / Input Group */}
+          <InputGroup className="om-composer rounded-2xl border-border/80 bg-card shadow-sm transition-[box-shadow,border-color] duration-300 focus-within:border-foreground/30 focus-within:shadow-md">
+            <InputGroupTextarea
+              value={descripcion}
+              onChange={(e) => setDescripcion(e.target.value)}
+              onKeyDown={onKeyDown}
+              placeholder="Ej. Una tienda en línea para mi negocio…"
+              disabled={enviando}
+              className="min-h-28 p-4 text-[15px] leading-relaxed"
+              aria-label="Descripción del negocio"
+            />
+            <InputGroupAddon align="block-end" className="gap-2 px-3 pb-3">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <ConectarIA valor={iaElegida} onElegir={setIaElegida} disabled={enviando} />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="hidden items-center rounded-full border bg-muted/40 p-0.5 sm:flex">
+                  {(["comercial", "personal"] as Modo[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      disabled={enviando}
+                      onClick={() => setModo(m)}
+                      className={[
+                        "rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+                        modo === m ? "bg-background text-foreground shadow-sm" : "text-muted-foreground",
+                      ].join(" ")}
+                    >
+                      {m === "comercial" ? "Vender" : "Personal"}
+                    </button>
+                  ))}
+                </div>
+                <InputGroupButton
+                  type="submit"
+                  size="icon-sm"
+                  variant="default"
+                  className="rounded-full"
+                  disabled={descripcion.trim().length < 10 || enviando}
+                  aria-label="Empezar"
+                >
+                  <ArrowUp className="size-4" />
+                </InputGroupButton>
+              </div>
+            </InputGroupAddon>
+          </InputGroup>
+
+          {error && (
+            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            {EJEMPLOS.map((t) => (
+              <Button
+                key={t}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-full text-xs font-normal"
+                disabled={enviando}
+                onClick={() => setDescripcion(t)}
+              >
+                {t.length > 42 ? `${t.slice(0, 40)}…` : t}
+              </Button>
+            ))}
+          </div>
+        </form>
+
+        <Separator className="my-12" />
+
+        <section className="om-enter om-enter-delay-2 grid gap-6 sm:grid-cols-3">
+          {[
+            { t: "1. Cuentas", d: "Qué vendes y a quién." },
+            { t: "2. Encontramos", d: "Bases open source reales." },
+            { t: "3. Pruebas", d: "Que abra y se pueda usar." },
+          ].map((x) => (
+            <div key={x.t} className="rounded-xl border bg-card/60 p-4 transition-transform duration-300 hover:-translate-y-0.5">
+              <p className="text-sm font-semibold tracking-tight">{x.t}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{x.d}</p>
+            </div>
+          ))}
+        </section>
+      </main>
       <SiteFooter />
     </div>
   );
