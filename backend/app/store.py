@@ -15,7 +15,24 @@ from typing import Any
 
 import httpx
 
-DATA_FILE = Path(os.getenv("OPENFORGE_DATA", Path(__file__).resolve().parent.parent / "data" / "db.json"))
+def _elige_data() -> Path:
+    """Evita PermissionError si /app no es escribible (p. ej. USER 1000 en Docker)."""
+    if os.getenv("OPENFORGE_DATA"):
+        return Path(os.environ["OPENFORGE_DATA"])
+    candidato = Path(__file__).resolve().parent.parent / "data" / "db.json"
+    try:
+        candidato.parent.mkdir(parents=True, exist_ok=True)
+        prueba = candidato.parent / ".write_test"
+        prueba.write_text("ok", encoding="utf-8")
+        prueba.unlink(missing_ok=True)
+        return candidato
+    except OSError:
+        respaldo = Path("/tmp/openforge-data/db.json")
+        respaldo.parent.mkdir(parents=True, exist_ok=True)
+        return respaldo
+
+
+DATA_FILE = _elige_data()
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 log = logging.getLogger("openforge.store")

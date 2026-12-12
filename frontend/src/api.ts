@@ -104,8 +104,15 @@ const cabeceras = (extra?: HeadersInit): HeadersInit => ({
 
 async function json<T>(r: Response): Promise<T> {
   if (!r.ok) {
-    const cuerpo = await r.json().catch(() => ({}));
-    throw new Error(typeof cuerpo.detail === "string" ? cuerpo.detail : `Error ${r.status}`);
+    const texto = await r.text().catch(() => "");
+    let detalle = "";
+    try {
+      const cuerpo = JSON.parse(texto) as { detail?: unknown };
+      detalle = typeof cuerpo.detail === "string" ? cuerpo.detail : "";
+    } catch {
+      detalle = texto.slice(0, 200);
+    }
+    throw new Error(detalle || `Error ${r.status}`);
   }
   return r.json();
 }

@@ -15,10 +15,16 @@ WORKDIR /app
 COPY --chown=user requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
  && python -m playwright install --with-deps chromium && chmod -R a+rX /opt/pw
+COPY --chown=user . .
+# /app lo crea root con WORKDIR: sin esto, USER user no puede mkdir data → 500 en POST /api/projects
+RUN mkdir -p /app/data /tmp/openforge-sesiones /tmp/openforge-data \
+ && chown -R user:user /app /tmp/openforge-sesiones /tmp/openforge-data
 USER user
 ENV HOME=/home/user PATH=/home/user/.local/bin:$PATH
-COPY --chown=user . .
 # Render inyecta PORT; en HF Spaces no hay PORT → 7860.
-ENV OPENFORGE_SANDBOX=local PORT=7860 OPENFORGE_SESIONES=/tmp/openforge-sesiones OPENFORGE_CLI_CONCURRENCIA=1
+ENV OPENFORGE_SANDBOX=local PORT=7860 \
+    OPENFORGE_SESIONES=/tmp/openforge-sesiones \
+    OPENFORGE_DATA=/tmp/openforge-data/db.json \
+    OPENFORGE_CLI_CONCURRENCIA=1
 EXPOSE 7860
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips=*"]
