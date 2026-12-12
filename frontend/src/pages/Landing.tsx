@@ -4,10 +4,11 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Download,
+  GitBranch,
+  Inbox,
   Monitor,
-  Search,
+  Package,
   ShieldCheck,
-  Sparkles,
   Store,
   Truck,
 } from "lucide-react";
@@ -79,7 +80,7 @@ export default function Landing() {
                 <i />
                 <i />
               </span>
-              <span>OpenMeld · inicio</span>
+              <span className="oml-product-title">OpenMeld · inicio</span>
             </div>
             <div className="oml-product-body">
               <p className="oml-product-kicker">¿Qué quieres construir hoy?</p>
@@ -153,13 +154,16 @@ export default function Landing() {
             </p>
             <ul className="oml-scene-list">
               <li>
-                <Sparkles size={18} aria-hidden="true" /> Asistente tipo Codex en blanco zinc
+                <Inbox size={18} strokeWidth={1.6} aria-hidden="true" /> Asistente tipo Codex en blanco zinc
               </li>
               <li>
-                <Search size={18} aria-hidden="true" /> Open source real, no inventar el stack
+                <GitBranch size={18} strokeWidth={1.6} aria-hidden="true" /> Open source real, no inventar el stack
               </li>
               <li>
-                <ShieldCheck size={18} aria-hidden="true" /> Licencias y prueba antes del zip
+                <Package size={18} strokeWidth={1.6} aria-hidden="true" /> Licencias y prueba antes del zip
+              </li>
+              <li>
+                <ShieldCheck size={18} strokeWidth={1.6} aria-hidden="true" /> Glass chrome estilo Deska donde aporta
               </li>
             </ul>
             <div className="oml-impact-row">

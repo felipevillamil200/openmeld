@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, MessageSquareText, Search, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   InputGroup,
@@ -82,7 +82,7 @@ export default function Inicio() {
           aria-busy={enviando}
         >
           {/* Prompt Input pattern — shadcn AI elements / Input Group */}
-          <InputGroup className="om-composer rounded-2xl border-border/80 bg-card shadow-sm transition-[box-shadow,border-color] duration-300 focus-within:border-foreground/30 focus-within:shadow-md">
+          <InputGroup className="om-composer rounded-2xl border transition-[box-shadow] duration-300">
             <InputGroupTextarea
               value={descripcion}
               onChange={(e) => setDescripcion(e.target.value)}
@@ -140,7 +140,7 @@ export default function Inicio() {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 rounded-full text-xs font-normal"
+                className="om-chip-glass h-8 rounded-full border-0 text-xs font-normal"
                 disabled={enviando}
                 onClick={() => setDescripcion(t)}
               >
@@ -152,15 +152,16 @@ export default function Inicio() {
 
         <Separator className="my-12" />
 
-        <section className="om-enter om-enter-delay-2 grid gap-6 sm:grid-cols-3">
+        <section className="om-enter om-enter-delay-2 grid gap-4 sm:grid-cols-3">
           {[
-            { t: "1. Cuentas", d: "Qué vendes y a quién." },
-            { t: "2. Encontramos", d: "Bases open source reales." },
-            { t: "3. Pruebas", d: "Que abra y se pueda usar." },
-          ].map((x) => (
-            <div key={x.t} className="rounded-xl border bg-card/60 p-4 transition-transform duration-300 hover:-translate-y-0.5">
-              <p className="text-sm font-semibold tracking-tight">{x.t}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{x.d}</p>
+            { t: "1. Cuentas", d: "Qué vendes y a quién.", Icon: MessageSquareText },
+            { t: "2. Encontramos", d: "Bases open source reales.", Icon: Search },
+            { t: "3. Pruebas", d: "Que abra y se pueda usar.", Icon: ShieldCheck },
+          ].map(({ t, d, Icon }) => (
+            <div key={t} className="om-step-glass rounded-2xl p-4 transition-transform duration-300 hover:-translate-y-0.5">
+              <Icon className="mb-3 size-5 text-foreground/80" strokeWidth={1.6} aria-hidden="true" />
+              <p className="text-sm font-semibold tracking-tight">{t}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{d}</p>
             </div>
           ))}
         </section>

@@ -1,0 +1,42 @@
+/* Glass recipe adapted from Deska (--glass-cluster / --glass-cluster-backdrop).
+   Use on chrome that sits over soft atmosphere — composer, product window, header. */
+:root {
+  --om-glass: color-mix(in srgb, color-mix(in srgb, var(--foreground) 5%, var(--background)) 72%, transparent);
+  --om-glass-strong: color-mix(in srgb, color-mix(in srgb, var(--foreground) 4%, var(--background)) 88%, transparent);
+  --om-glass-blur: blur(24px) saturate(1.1);
+  --om-glass-blur-soft: blur(16px) saturate(1.05);
+  --om-hairline: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --om-hairline-strong: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --om-shadow-glass: 0 18px 50px -28px color-mix(in srgb, var(--foreground) 35%, transparent);
+}
+
+.om-glass {
+  background: var(--om-glass);
+  backdrop-filter: var(--om-glass-blur);
+  -webkit-backdrop-filter: var(--om-glass-blur);
+  box-shadow: inset 0 0 0 1px var(--om-hairline), var(--om-shadow-glass);
+}
+
+.om-glass-strong {
+  background: var(--om-glass-strong);
+  backdrop-filter: var(--om-glass-blur-soft);
+  -webkit-backdrop-filter: var(--om-glass-blur-soft);
+  box-shadow: inset 0 0 0 1px var(--om-hairline-strong);
+}
+
+.om-glass-pill {
+  background: var(--om-glass);
+  backdrop-filter: var(--om-glass-blur-soft);
+  -webkit-backdrop-filter: var(--om-glass-blur-soft);
+  box-shadow: inset 0 0 0 1px var(--om-hairline);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .om-glass,
+  .om-glass-strong,
+  .om-glass-pill {
+    background: var(--card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

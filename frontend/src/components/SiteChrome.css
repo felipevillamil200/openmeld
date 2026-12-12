@@ -1,4 +1,5 @@
 .om-site-header,.om-site-footer{font-family:'Geist Variable',system-ui,sans-serif;background:var(--background);color:var(--foreground)}
+.om-site-header{position:sticky;top:0;z-index:40;background:var(--om-glass,color-mix(in srgb,var(--background) 78%,transparent));backdrop-filter:var(--om-glass-blur,blur(20px) saturate(1.1));-webkit-backdrop-filter:var(--om-glass-blur,blur(20px) saturate(1.1));border-bottom:1px solid var(--om-hairline,var(--border));box-shadow:inset 0 -1px 0 var(--om-hairline,transparent)}
 .om-site-header a,.om-site-footer a{color:inherit;text-decoration:none}
 .om-site-header a:focus-visible,.om-site-footer a:focus-visible{outline:2px solid var(--ring);outline-offset:3px;border-radius:6px}
 .om-site-header .oml-cta{color:var(--primary-foreground);height:44px;padding-inline:19px;border-radius:9px;gap:12px;font-size:14px}
