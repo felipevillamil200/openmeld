@@ -15,7 +15,7 @@ load_dotenv()
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse  # noqa: E402
+from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 
 from . import categorias, conexiones, despliegue, ia, orquestador, store  # noqa: E402
 from .herramientas import github, licencias  # noqa: E402
@@ -58,16 +58,6 @@ app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in os.getenv("
                    allow_methods=["*"], allow_headers=["*"])
 app.include_router(conexiones.router)
 store.load()
-
-
-@app.middleware("http")
-async def _bloquear_escrituras_cruzadas(request: Request, call_next):
-    """Rechaza POST/PUT/PATCH/DELETE con Sec-Fetch-Site distinto de same-origin/none."""
-    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-        site = request.headers.get("sec-fetch-site")
-        if site is not None and site not in ("same-origin", "none"):
-            return JSONResponse({"detail": "Petición cruzada no permitida"}, status_code=403)
-    return await call_next(request)
 
 
 @app.on_event("startup")
