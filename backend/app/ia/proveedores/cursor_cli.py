@@ -55,15 +55,45 @@ class CursorCLI(ProveedorCLI):
         return env
 
     async def _hay_credenciales(self, sid: str) -> bool:
-        # status sale 0 si hay sesión; también aceptar API key solo en el HOME de la sesión (no del server)
-        if await super()._hay_credenciales(sid):
-            return True
+        """Solo credenciales DENTRO del HOME de la sesión (nunca las del contenedor)."""
+        import asyncio
+
         h = sesiones.home(sid, self.ID)
-        for rel in (".cursor/cli-config.json", ".cursor/auth.json", ".config/cursor/auth.json"):
+        for rel in (
+            ".cursor/cli-config.json",
+            ".cursor/auth.json",
+            ".config/cursor/auth.json",
+            ".cursor/argv.json",
+        ):
             p = h / rel
-            if p.is_file() and p.stat().st_size > 0:
-                return True
-        return False
+            if p.is_file() and p.stat().st_size > 20:
+                # archivo trivial no cuenta
+                try:
+                    txt = p.read_text(encoding="utf-8", errors="ignore").lower()
+                except OSError:
+                    continue
+                if "token" in txt or "access" in txt or "refresh" in txt or "email" in txt:
+                    return True
+
+        p = await asyncio.create_subprocess_exec(
+            *self.CMD_ESTADO,
+            env=self.entorno(sid),
+            cwd=str(h),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            out, err = await asyncio.wait_for(p.communicate(), 20)
+        except asyncio.TimeoutError:
+            p.kill()
+            return False
+        if p.returncode != 0:
+            return False
+        texto = (out + err).decode("utf-8", "replace").lower()
+        if any(x in texto for x in ("not authenticated", "not logged", "unauthenticated", "please log", "login required", "no account")):
+            return False
+        # Exigir señal positiva: evita "conectado" falso si status sale 0 en vacío
+        return any(x in texto for x in ("authenticated", "logged in", "email", "@"))
 
     def comando(self, system: str, prompt: str, schema: type[BaseModel], max_tokens: int):
         texto = f"{system}\n\n{prompt}{instruccion_esquema(schema)}\n\nNo uses herramientas ni edites archivos; solo responde el JSON."
