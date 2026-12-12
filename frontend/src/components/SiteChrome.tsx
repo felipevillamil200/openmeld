@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Download } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
@@ -18,7 +18,7 @@ export function StartLink({ texto = "Abrir sistema", secundario = false }: { tex
       className={buttonVariants({
         size: "lg",
         variant: secundario ? "secondary" : "default",
-        className: "oml-cta om-press",
+        className: "oml-cta",
       })}
     >
       {texto}
@@ -30,13 +30,39 @@ export function StartLink({ texto = "Abrir sistema", secundario = false }: { tex
 export function SiteHeader() {
   const { pathname } = useLocation();
   const onLanding = pathname === "/";
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    if (!onLanding) return;
+    const onScroll = () => {
+      // Stay dark-glass while over photo hero; flip to light pill in Codex stage+
+      const hero = document.querySelector(".oml-hero") as HTMLElement | null;
+      const threshold = hero ? Math.max(120, hero.offsetHeight - 72) : window.innerHeight * 0.72;
+      setScrolled(window.scrollY > threshold);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [onLanding]);
 
   return (
-    <header className="oml-header om-site-header">
-      <div className="oml-shell oml-nav">
+    <header
+      className={[
+        "om-site-header",
+        onLanding ? "om-site-header--float" : "",
+        onLanding && scrolled ? "is-scrolled" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      <div className="oml-shell oml-nav om-site-pill">
         <Link to="/" className="oml-brand" aria-label="OpenMeld, portada">
           <span className="oml-brand-icon">
-            <OpenMeldMark size={18} />
+            <OpenMeldMark size={16} />
           </span>
           OpenMeld
           <span className="oml-brand-dot">.</span>

@@ -1,10 +1,11 @@
 /**
- * UI ledger (3 refs → lock → paste):
- * - Codex app: white canvas, centered “what should we build?”, composer R~20–25,
- *   hairline 0.5px + ambient shadow, quiet chrome (no card grid hero).
- * - Deska: glass cluster blur(24px) saturate(1.1), press scale 0.96.
- * - Hover.dev + shadcn Button: hover lift, active press, focus ring.
- * Reject: pricing, nosotros, FAQ, equal icon-cards, fake Codex mock without photos.
+ * UI ledger (loop refs → lock → paste):
+ * - Cal.com float pill geometry + dark glass over photo hero (matches scene); light glass after scroll.
+ * - Codex: white/#f5f5f7 stage, centered product, hairline chrome.
+ * - Deska: deep product frame 0 18px 48px + glass cards blur(24) saturate(1.15).
+ * - Linear: multi-layer button shadows + inset highlight.
+ * - Resend: gradient clipped headline + radial section atmosphere.
+ * Reject: pricing, nosotros, FAQ, flat white sticky nav on dark hero, fake Codex mock.
  */
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -138,18 +139,20 @@ export default function Landing() {
               </p>
             </Reveal>
             <Reveal delay={80}>
-              <Link to="/inicio" className="oml-codex-frame" aria-label="Abrir OpenMeld">
-                <span className="oml-codex-chrome">
-                  <i />
-                  <i />
-                  <i />
-                  <span>openmeld · inicio</span>
-                </span>
-                <img src="/shots/sistema-inicio.jpg" alt="Composer OpenMeld en uso" />
-                <span className="oml-codex-cta">
+              <div className="oml-codex-wrap">
+                <Link to="/inicio" className="oml-codex-frame" aria-label="Abrir OpenMeld">
+                  <span className="oml-codex-chrome">
+                    <i />
+                    <i />
+                    <i />
+                    <span>openmeld · inicio</span>
+                  </span>
+                  <img src="/shots/sistema-inicio.jpg" alt="Composer OpenMeld en uso" />
+                </Link>
+                <Link to="/inicio" className="oml-codex-cta">
                   Entrar al flujo <ArrowRight size={16} aria-hidden="true" />
-                </span>
-              </Link>
+                </Link>
+              </div>
             </Reveal>
           </div>
         </section>
@@ -201,30 +204,32 @@ export default function Landing() {
         </section>
 
         {/* 5 · Solo el sistema en .exe */}
-        <section id="descargar" className="oml-shell oml-section">
-          <Reveal>
-            <div className="oml-dl">
-              <div>
-                <p className="oml-kicker">Escritorio</p>
-                <h2>El sistema en tu máquina.</h2>
-                <p>
-                  .exe / AppImage / DMG. Backend y agentes locales. No hay “quiénes somos” ni precios
-                  aquí: solo el producto.
-                </p>
+        <section id="descargar" className="oml-band oml-band--dl">
+          <div className="oml-shell oml-section">
+            <Reveal>
+              <div className="oml-dl">
+                <div>
+                  <p className="oml-kicker">Escritorio</p>
+                  <h2>El sistema en tu máquina.</h2>
+                  <p>
+                    .exe / AppImage / DMG. Backend y agentes locales. No hay “quiénes somos” ni precios
+                    aquí: solo el producto.
+                  </p>
+                </div>
+                <div className="oml-actions">
+                  <Btn href={RELEASES}>
+                    <Monitor aria-hidden="true" /> Windows .exe
+                  </Btn>
+                  <Btn href={RELEASES} variant="outline">
+                    Linux / Mac
+                  </Btn>
+                  <Btn to="/inicio" variant="secondary">
+                    Navegador
+                  </Btn>
+                </div>
               </div>
-              <div className="oml-actions">
-                <Btn href={RELEASES}>
-                  <Monitor aria-hidden="true" /> Windows .exe
-                </Btn>
-                <Btn href={RELEASES} variant="outline">
-                  Linux / Mac
-                </Btn>
-                <Btn to="/inicio" variant="secondary">
-                  Navegador
-                </Btn>
-              </div>
-            </div>
-          </Reveal>
+            </Reveal>
+          </div>
         </section>
       </main>
       <SiteFooter />
