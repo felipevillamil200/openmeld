@@ -62,6 +62,7 @@ def estado() -> dict:
                 "riesgo": p.RIESGO,
                 "disponible": p.disponible(),
                 "aviso": p.AVISO,
+                "login_publico": getattr(p, "LOGIN_PUBLICO", True),
             }
             for k, p in CLIS.items()
         ],

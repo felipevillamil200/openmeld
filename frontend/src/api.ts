@@ -81,14 +81,16 @@ export interface ConexionIA {
   aviso?: string;
   proximamente?: boolean;
   modo_equipo?: boolean;
+  login_publico?: boolean;
 }
 
 const sesion = (() => {
+  const alfabeto = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
   let s = localStorage.getItem("openforge_sesion");
-  if (!s) {
+  // Regenerar si el id viejo no cumple el patrón del backend
+  if (!s || !/^[A-Za-z0-9_-]{16,64}$/.test(s)) {
     const b = crypto.getRandomValues(new Uint8Array(24));
-    s = btoa(String.fromCharCode(...b)).replace(/[+/]/g, "x").replace(/=+$/g, "");
-    if (s.length < 16) s = `${s}xxxxxxxxxxxxxxxx`.slice(0, 24);
+    s = Array.from(b, (n) => alfabeto[n % alfabeto.length]).join("");
     localStorage.setItem("openforge_sesion", s);
   }
   return s;

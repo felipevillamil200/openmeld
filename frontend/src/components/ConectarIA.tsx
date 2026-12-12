@@ -117,7 +117,7 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
     <fieldset className="min-w-0 space-y-3" disabled={disabled}>
       <legend className="mb-1 text-xs font-medium text-muted-foreground">Usar IA</legend>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Prototipo de hackathon: conecta una cuenta del equipo. En producción se usarían API keys u OAuth oficial.
+        Cada persona puede conectar <strong>su propia cuenta de ChatGPT (Codex)</strong>. Claude no admite login de terceros por sus términos.
         Si falla la CLI, el flujo sigue en modo de prueba.
       </p>
 
@@ -165,7 +165,7 @@ export default function ConectarIA({ valor, onElegir, disabled }: Props) {
                 </span>
               </label>
               <div className="flex shrink-0 gap-1.5">
-                {!p.proximamente && !p.conectado && (
+                {!p.proximamente && !p.conectado && p.login_publico !== false && (
                   <Button type="button" size="sm" variant="outline" disabled={!p.disponible || disabled} onClick={() => void conectar(p.id)}>
                     Conectar
                   </Button>

@@ -45,18 +45,21 @@ async def listar(x_sesion: str | None = Header(default=None, alias="X-Sesion")):
     out = []
     for p in CLIS.values():
         conectado = await p.conectado(sid)
+        login_publico = getattr(p, "LOGIN_PUBLICO", True)
         item = {
             "id": p.ID,
             "nombre": p.NOMBRE,
             "riesgo": p.RIESGO,
             "conectado": conectado,
-            "disponible": p.disponible(),
+            "disponible": p.disponible() and login_publico,
             "aviso": p.AVISO,
             "proximamente": False,
+            "login_publico": login_publico,
         }
         if p.ID == "claude" and getattr(p, "token_equipo", lambda: False)():
             item["modo_equipo"] = True
             item["conectado"] = True
+            item["disponible"] = True  # token del equipo en el servidor, sin login web
         out.append(item)
     out.extend(PROXIMAMENTE)
     return out

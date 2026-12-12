@@ -15,7 +15,7 @@ class Codex(ProveedorCLI):
     ID = "codex"
     NOMBRE = "ChatGPT (Codex)"
     RIESGO = "bajo"
-    AVISO = "Prototipo de hackathon: usa una cuenta del equipo. Sin herramientas de escritura."
+    AVISO = "Recomendado para el jurado: cada persona conecta su propia cuenta de ChatGPT. Sin herramientas de escritura."
     BIN = "codex"
     CMD_LOGIN = ["codex", "login", "--device-auth"]
     CMD_ESTADO = ["codex", "login", "status"]

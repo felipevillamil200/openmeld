@@ -18,7 +18,10 @@ class ClaudeCLI(ProveedorCLI):
     ID = "claude"
     NOMBRE = "Claude (suscripción)"
     RIESGO = "alto"
-    AVISO = "Solo con cuentas del equipo, para el demo. Anthropic prohíbe ofrecer «Conectar con Claude» a terceros."
+    # Anthropic: no ofrecer login de Claude.ai en apps de terceros ni intermediár credenciales.
+    LOGIN_PUBLICO = False
+    AVISO = ("Anthropic no permite que cada persona del jurado conecte su Claude aquí. "
+             "Usa ChatGPT (Codex) con la cuenta de cada quien. Claude solo con token del equipo en el servidor.")
     BIN = "claude"
     CMD_LOGIN = ["claude", "auth", "login"]
     CMD_ESTADO = ["claude", "auth", "status", "--text"]

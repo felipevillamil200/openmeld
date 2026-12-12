@@ -12,7 +12,7 @@ from pathlib import Path
 
 RAIZ = Path(os.getenv("OPENFORGE_SESIONES", "/tmp/openforge-sesiones"))
 TTL = int(os.getenv("OPENFORGE_SESION_TTL", str(2 * 3600)))
-MAX_SESIONES = int(os.getenv("OPENFORGE_MAX_SESIONES", "5"))
+MAX_SESIONES = int(os.getenv("OPENFORGE_MAX_SESIONES", "25"))
 RE_SESION = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 
 

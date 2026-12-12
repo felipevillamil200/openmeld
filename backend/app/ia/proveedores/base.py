@@ -22,8 +22,42 @@ def instruccion_esquema(schema: type[BaseModel]) -> str:
             + json.dumps(schema.model_json_schema(), ensure_ascii=False))
 
 
+_RE_OSC8 = re.compile(r"\x1b\]8;;(https://[^\x07\x1b]+(?:\x07|\x1b\\)?)")
+_RE_CSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+_RE_OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+_RE_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
 def _limpiar_ansi(texto: str) -> str:
-    return re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", texto)
+    texto = _RE_OSC.sub("", texto)
+    texto = _RE_CSI.sub("", texto)
+    return _RE_CTRL.sub("", texto)
+
+
+def _extraer_url(texto: str) -> str | None:
+    """Saca la URL real del pty (incluye hipervínculos OSC 8 de las CLIs)."""
+    m = _RE_OSC8.search(texto)
+    if m:
+        return m.group(1).rstrip("\x07").rstrip("\\").rstrip(".")
+    limpio = _limpiar_ansi(texto)
+    # Preferir URLs de OAuth conocidas con query string (evita capturar basura)
+    for pat in (
+        r"https://claude\.ai/oauth/authorize\?[^\s\"'<>]+",
+        r"https://auth\.openai\.com/[^\s\"'<>]+",
+        r"https://chatgpt\.com/[^\s\"'<>]+",
+        r"https://accounts\.google\.com/[^\s\"'<>]+",
+        r"https://[^\s\"'<>]+",
+    ):
+        m = re.search(pat, limpio)
+        if m:
+            url = m.group(0).rstrip(".,);]\"'")
+            # Descartar URLs rotas (sin client_id en Claude, o con controles colados)
+            if "claude.ai/oauth" in url and "client_id=" not in url:
+                continue
+            if any(ord(ch) < 32 for ch in url):
+                continue
+            return url
+    return None
 
 
 class ProveedorCLI:
@@ -31,12 +65,13 @@ class ProveedorCLI:
     NOMBRE: ClassVar[str] = ""
     RIESGO: ClassVar[str] = "medio"  # bajo | medio | alto
     AVISO: ClassVar[str] = ""
+    # False = no ofrecer login a terceros (Anthropic lo prohíbe para Claude)
+    LOGIN_PUBLICO: ClassVar[bool] = True
     BIN: ClassVar[str] = ""
     CMD_LOGIN: ClassVar[list[str]] = []
     CMD_ESTADO: ClassVar[list[str]] = []
     CMD_LOGOUT: ClassVar[list[str]] = []
     PIDE_CODIGO: ClassVar[bool] = False
-    RE_URL = re.compile(r"https://[^\s\"'<>]+")
     RE_CODIGO = re.compile(r"\b[A-Z0-9]{4,5}-[A-Z0-9]{4,6}\b")
 
     def disponible(self) -> bool:
@@ -46,10 +81,16 @@ class ProveedorCLI:
         return sesiones.entorno(sid, self.ID)
 
     async def iniciar(self, sid: str) -> dict:
+        if not self.LOGIN_PUBLICO:
+            raise RuntimeError(
+                f"{self.NOMBRE}: no se ofrece login a terceros (términos del proveedor). "
+                "Para el jurado usa ChatGPT (Codex) con la cuenta de cada quien."
+            )
         if not self.disponible():
             raise RuntimeError(f"{self.NOMBRE}: la CLI no está instalada en este servidor")
+        sesiones.limpiar_viejas()
         if sesiones.contar_sesiones() >= sesiones.MAX_SESIONES and not (sesiones.RAIZ / sesiones.validar_id(sid)).exists():
-            raise RuntimeError("hay demasiadas sesiones activas; espera un momento")
+            raise RuntimeError("hay demasiadas sesiones activas; espera un momento o desconecta otra")
 
         try:
             import pexpect
@@ -59,19 +100,25 @@ class ProveedorCLI:
         self._matar_login(sid)
         sesiones.home(sid, self.ID)
         env = self.entorno(sid)
-        hijo = pexpect.spawn(
-            self.CMD_LOGIN[0],
-            self.CMD_LOGIN[1:],
-            env=env,
-            cwd=str(sesiones.home(sid, self.ID)),
-            encoding="utf-8",
-            codec_errors="replace",
-            timeout=5,
-            dimensions=(24, 200),
-        )
+        # Fuerza salida en texto plano (sin hipervínculos OSC8 rotos) cuando la CLI lo respeta
+        env = {**env, "TERM": "dumb", "NO_COLOR": "1", "CI": "1", "COLORTERM": ""}
+        try:
+            hijo = pexpect.spawn(
+                self.CMD_LOGIN[0],
+                self.CMD_LOGIN[1:],
+                env=env,
+                cwd=str(sesiones.home(sid, self.ID)),
+                encoding="utf-8",
+                codec_errors="replace",
+                timeout=5,
+                dimensions=(24, 200),
+            )
+        except Exception:
+            sesiones.borrar(sid, self.ID)
+            raise
         _LOGINS[(sid, self.ID)] = hijo
         buf, url, codigo = "", None, None
-        for _ in range(45):
+        for _ in range(50):
             try:
                 trozo = hijo.read_nonblocking(size=4096, timeout=1)
                 if trozo:
@@ -80,11 +127,9 @@ class ProveedorCLI:
                 pass
             except pexpect.EOF:
                 break
-            limpio = _limpiar_ansi(buf)
             if url is None:
-                m = self.RE_URL.search(limpio)
-                if m:
-                    url = m.group(0).rstrip(".,);]")
+                url = _extraer_url(buf)
+            limpio = _limpiar_ansi(buf)
             if codigo is None:
                 m = self.RE_CODIGO.search(limpio)
                 if m:
@@ -95,6 +140,7 @@ class ProveedorCLI:
                 break
         if not url:
             self._matar_login(sid)
+            sesiones.borrar(sid, self.ID)
             raise RuntimeError(f"{self.NOMBRE}: la CLI no mostró el link de login (¿falta TTY o el binario falló?)")
         sesiones.tocar(sid, self.ID)
         return {"url": url, "codigo": codigo, "pide_codigo": self.PIDE_CODIGO}
