@@ -11,6 +11,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "start:dev": "node start-dev.js",
+    "update:ui": "node update-ui.js",
     "build:front": "npm --prefix ../frontend run build",
     "dist": "npm run build:front && electron-builder --config electron-builder.yml",
     "dist:win": "npm run build:front && electron-builder --config electron-builder.yml --win nsis",

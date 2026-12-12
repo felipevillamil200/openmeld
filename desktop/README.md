@@ -1,21 +1,26 @@
 # OpenMeld Desktop (Electron)
 
-Ventana propia + backend en **tu PC**. Un solo puerto dinámico (API y web juntos).
+Ventana propia + backend en **tu PC**. Un solo puerto (API y web juntos), salvo modo live.
 
-## Flujo
+## Tres formas de ver la UI (sin rebuild completo del .exe)
 
-1. Primera vez: instala deps (venv, pip, build del front, Playwright).
-2. Elige un puerto libre en `127.0.0.1`.
-3. Espera `/api/health` y abre `/inicio` en la ventana.
-4. Al cerrar, mata el backend. Datos en `~/.openmeld/`.
+| Modo | Comando | Cuándo |
+|------|---------|--------|
+| **Navegador** | Vite en `:5173` + API | Iterar UI al instante |
+| **Live en ventana** | `npm run start:dev` | Electron + Vite HMR (sin empaquetar) |
+| **Actualizar UI del .exe** | `npm run update:ui` | Copia `frontend/dist` → `~/.openmeld/frontend-dist`. Al reabrir OpenMeld usa esa UI **sin reinstalar** |
+| **Instalador nuevo** | `npm run dist:win` / `dist:linux` | Solo para publicar Release / .exe fresco |
+
+Prioridad de UI empaquetada: `OPENFORGE_FRONTEND` → `~/.openmeld/frontend-dist` → `frontend-dist` del instalador.
 
 ## Arranque (desarrollo)
 
 ```bash
-# Desde la raíz del repo
 cd desktop
 npm install
-npm start
+npm start          # usa frontend/dist (build si falta)
+npm run start:dev  # Vite HMR dentro de Electron
+npm run update:ui  # refresca UI del .exe ya instalado
 ```
 
 ## Instaladores (.exe / AppImage / DMG)
@@ -29,22 +34,13 @@ npm run dist:mac     # .dmg (en macOS)
 ```
 
 Salida: `desktop/dist-installers/`.  
-CI: `.github/workflows/desktop-release.yml` adjunta assets al publicar un Release en GitHub.  
-La landing enlaza a `https://github.com/felipevillamil200/openmeld/releases/latest`.
+CI: copia `docs/desktop-release.workflow.yml` → `.github/workflows/` si el token lo permite.  
+Landing: `https://github.com/felipevillamil200/openmeld/releases/latest`.
 
-Requisitos en el PATH: `python3`/`python`, `npm`/`node`.  
-Cursor CLI (`agent`) opcional para conectar tu cuenta.  
-El instalador empaqueta backend + `frontend/dist`; al primer arranque crea el venv e instala pip.
+Requisitos: `python3`/`python`, `npm`/`node`. Cursor CLI opcional.
 
-## Por qué un solo puerto dinámico
+## Por qué un puerto
 
-Si el front llamara a un puerto fijo distinto al del API, verías errores de red.
-Aquí FastAPI sirve también el `frontend/dist`, y Electron solo carga `http://127.0.0.1:<puerto-libre>/inicio`.
-
-## Acceso directo (Linux)
-
-Tras `npm start` una vez, puedes crear un `.desktop` que ejecute:
-
-```bash
-cd /ruta/al/repo/desktop && npm start
-```
+Si el front y el API usan puertos fijos distintos, fallan las llamadas.  
+En modo normal FastAPI sirve `frontend/dist` y Electron carga `http://127.0.0.1:<puerto>/inicio`.  
+En `start:dev`, Vite proxy `/api` → puerto fijo `8765` (Electron fuerza ese puerto).

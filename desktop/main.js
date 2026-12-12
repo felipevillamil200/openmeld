@@ -25,12 +25,37 @@ function repoRoot() {
   return path.resolve(__dirname, "..");
 }
 
+function sideloadUiDir() {
+  // UI actualizable sin reinstalar el .exe (npm run update:ui)
+  return path.join(os.homedir(), ".openmeld", "frontend-dist");
+}
+
 function frontendDist(root) {
+  const fromEnv = (process.env.OPENFORGE_FRONTEND || "").trim();
+  if (fromEnv && fs.existsSync(path.join(fromEnv, "index.html"))) return path.resolve(fromEnv);
+  const side = sideloadUiDir();
+  if (fs.existsSync(path.join(side, "index.html"))) return side;
   if (app.isPackaged) return path.join(root, "frontend-dist");
   return path.join(root, "frontend", "dist");
 }
 
+/** Dev live: OPENMELD_UI=http://127.0.0.1:5173 → Vite HMR dentro de Electron */
+function liveUiUrl() {
+  const u = (process.env.OPENMELD_UI || "").trim();
+  return u || null;
+}
+
 function freePort() {
+  const fixed = Number(process.env.OPENMELD_FIXED_PORT || process.env.PORT || 0);
+  if (fixed > 0) {
+    return new Promise((resolve, reject) => {
+      const srv = net.createServer();
+      srv.once("error", reject);
+      srv.listen(fixed, "127.0.0.1", () => {
+        srv.close((err) => (err ? reject(err) : resolve(fixed)));
+      });
+    });
+  }
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.listen(0, "127.0.0.1", () => {
@@ -184,7 +209,17 @@ async function boot() {
     splashSet(`Puerto ${chosenPort}. Arrancando backend…`);
     await startBackend(chosenPort, python || pythonBin(root));
     splashSet("Cargando interfaz…");
-    const url = `http://127.0.0.1:${chosenPort}/inicio`;
+    const live = liveUiUrl();
+    const url = live
+      ? live.replace(/\/$/, "") + "/inicio"
+      : `http://127.0.0.1:${chosenPort}/inicio`;
+    if (live) {
+      splashSet(`UI live ${live} (API :${chosenPort})…`);
+      // Vite proxy debe apuntar a este puerto (ver npm run start:dev)
+    } else {
+      const dist = frontendDist(repoRoot());
+      splashSet(`UI desde ${dist}…`);
+    }
     await mainWindow.loadURL(url);
   } catch (err) {
     console.error(err);
