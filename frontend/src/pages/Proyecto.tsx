@@ -1,12 +1,11 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { MessageCircle, PenLine, Scale, Search, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ArrowUp, MessageCircle, PenLine, Scale, Search, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Message, MessageContent } from "@/components/ui/message";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { api, type Candidato, type EventoAgente, type Proyecto as P, type Resultado } from "../api";
 import "./Proyecto.css";
 
@@ -174,7 +173,7 @@ export default function Proyecto() {
                 <li key={fase.id} className={`om-fase is-${vista.estado}`} aria-current={vista.estado === "activa" || vista.estado === "tuya" ? "step" : undefined}>
                   <span className="om-fase-icono" style={{ "--om-fill": String(vista.fill) } as CSSProperties}>
                     <span className="om-fase-level" />
-                    <Icono className="om-fase-glyph" aria-hidden="true" />
+                    <Icono className="om-fase-glyph" strokeWidth={1.5} aria-hidden="true" />
                   </span>
                   <span className="om-fase-nombre">{fase.etiqueta}<span className="sr-only">, {DETALLE[vista.estado]}</span></span>
                   <span className="om-fase-detalle">{detalle}</span>
@@ -264,9 +263,10 @@ function Entrevista({ proyecto, alResponder }: { proyecto: P; alResponder: () =>
         ))}
       </div>
       <div className="om-acciones">
-        <Button type="submit" className="rounded-full" disabled={!listas || enviando}>
+        <button type="submit" className="om-chat-send" disabled={!listas || enviando}>
           {enviando ? "Enviando…" : "Ver opciones"}
-        </Button>
+          {!enviando && <ArrowUp aria-hidden="true" />}
+        </button>
       </div>
     </form>
   );
