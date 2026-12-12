@@ -1,0 +1,14 @@
+{
+  "name": "openmeld-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenMeld como app de escritorio (Electron + backend local)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^33.2.1"
+  }
+}

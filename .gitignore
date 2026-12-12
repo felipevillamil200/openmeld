@@ -17,3 +17,4 @@ dist/
 Thumbs.db
 .vscode/
 *.tsbuildinfo
+desktop/node_modules/

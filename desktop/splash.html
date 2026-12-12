@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>OpenMeld</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      font: 15px/1.45 system-ui, sans-serif;
+      background: #0b1220; color: #e2e8f0;
+    }
+    .box { width: min(420px, 92vw); padding: 28px; border-radius: 16px;
+      background: #111827; border: 1px solid #1f2937; }
+    h1 { margin: 0 0 8px; font-size: 1.35rem; }
+    p { margin: 0 0 14px; opacity: .8; font-size: .92rem; }
+    #log { font-family: ui-monospace, monospace; font-size: 12px;
+      white-space: pre-wrap; min-height: 4.5em; opacity: .9; }
+    .bar { height: 6px; border-radius: 99px; background: #1f2937; overflow: hidden; }
+    .bar > i { display: block; height: 100%; width: 35%;
+      background: #14b8a6; border-radius: 99px;
+      animation: slide 1.2s ease-in-out infinite; }
+    @keyframes slide {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(350%); }
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>OpenMeld</h1>
+    <p>Preparando tu copia local. La primera vez puede tardar (deps + build).</p>
+    <div class="bar" aria-hidden="true"><i></i></div>
+    <p id="log" style="margin-top:14px">Iniciando…</p>
+  </div>
+  <script>
+    const log = document.getElementById("log");
+    window.openmeldSplash = {
+      set(msg) { log.textContent = msg || ""; }
+    };
+  </script>
+</body>
+</html>
