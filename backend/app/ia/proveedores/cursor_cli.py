@@ -55,45 +55,39 @@ class CursorCLI(ProveedorCLI):
         return env
 
     async def _hay_credenciales(self, sid: str) -> bool:
-        """Solo credenciales DENTRO del HOME de la sesión (nunca las del contenedor)."""
-        import asyncio
+        """Solo archivos de auth en el HOME de ESTA sesión.
 
+        No confiamos en `agent status` a solas: a veces sale 0 / texto confuso y la UI
+        marcaba «Conectado» sin login real.
+        """
         h = sesiones.home(sid, self.ID)
+        candidatos = []
         for rel in (
             ".cursor/cli-config.json",
             ".cursor/auth.json",
+            ".cursor/auth",
             ".config/cursor/auth.json",
-            ".cursor/argv.json",
+            ".config/cursor/cli-config.json",
         ):
-            p = h / rel
-            if p.is_file() and p.stat().st_size > 20:
-                # archivo trivial no cuenta
-                try:
-                    txt = p.read_text(encoding="utf-8", errors="ignore").lower()
-                except OSError:
-                    continue
-                if "token" in txt or "access" in txt or "refresh" in txt or "email" in txt:
-                    return True
+            candidatos.append(h / rel)
+        # cualquier json bajo .cursor que parezca auth
+        cursor_dir = h / ".cursor"
+        if cursor_dir.is_dir():
+            candidatos.extend(cursor_dir.rglob("*.json"))
 
-        p = await asyncio.create_subprocess_exec(
-            *self.CMD_ESTADO,
-            env=self.entorno(sid),
-            cwd=str(h),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        try:
-            out, err = await asyncio.wait_for(p.communicate(), 20)
-        except asyncio.TimeoutError:
-            p.kill()
-            return False
-        if p.returncode != 0:
-            return False
-        texto = (out + err).decode("utf-8", "replace").lower()
-        if any(x in texto for x in ("not authenticated", "not logged", "unauthenticated", "please log", "login required", "no account")):
-            return False
-        # Exigir señal positiva: evita "conectado" falso si status sale 0 en vacío
-        return any(x in texto for x in ("authenticated", "logged in", "email", "@"))
+        for p in candidatos:
+            if not p.is_file() or p.stat().st_size < 40:
+                continue
+            try:
+                txt = p.read_text(encoding="utf-8", errors="ignore").lower()
+            except OSError:
+                continue
+            # señales reales de sesión (no configs vacías)
+            if any(k in txt for k in ("access_token", "refresh_token", "apitoken", "api_key", "sessiontoken")):
+                return True
+            if "email" in txt and ("token" in txt or "auth" in txt):
+                return True
+        return False
 
     def comando(self, system: str, prompt: str, schema: type[BaseModel], max_tokens: int):
         texto = f"{system}\n\n{prompt}{instruccion_esquema(schema)}\n\nNo uses herramientas ni edites archivos; solo responde el JSON."
