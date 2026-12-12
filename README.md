@@ -12,6 +12,24 @@
 
 > **Para consumir la API:** [docs/API.md](docs/API.md) (y `/docs` en el servidor).
 > **Para ponerla en línea:** [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) (Render + Supabase + Vercel).
+> **Modo recomendado (Deskathon):** corre en **tu PC** — cada persona su backend, su Cursor, su GitHub. Ver abajo.
+
+## En tu PC (sin depender de un servidor)
+
+Cada quien clona el repo y arranca **su** OpenMeld. El backend, la “db”, Cursor/Gemini y las búsquedas en GitHub viven en esa máquina. Nadie comparte tokens.
+
+```bash
+# Linux / macOS
+./scripts/abrir-en-tu-pc.sh
+# Abre http://127.0.0.1:8765  (API + web juntos)
+
+# Windows (PowerShell)
+.\scripts\abrir-en-tu-pc.ps1
+```
+
+Opcional en `backend/.env`: `GITHUB_TOKEN`, `GEMINI_API_KEY`. Conecta **tu** Cursor en la UI.  
+Demo pública (mock): [openforge-web](https://openforge-web-rl1g.onrender.com) · API [openforge-api](https://openforge-api.onrender.com).  
+Paneles Deska (+10): [deska-panel/README.md](deska-panel/README.md).
 
 ## Cómo funciona
 

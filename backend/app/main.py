@@ -13,9 +13,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from pathlib import Path  # noqa: E402
+
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 from . import categorias, conexiones, despliegue, ia, orquestador, store  # noqa: E402
 from .herramientas import github, licencias  # noqa: E402
@@ -280,3 +283,43 @@ async def licencia(owner: str, name: str, modo: str = "comercial"):
     if not datos:
         raise HTTPException(404, "Repositorio no encontrado")
     return {"repo": datos["repo"], **licencias.revisar({"licencia": datos["licencia"]}, modo)}
+
+
+# --- Modo PC: servir el frontend desde el mismo proceso (sin Render) -------------------------------
+
+def _frontend_dist() -> Path | None:
+    env = os.getenv("OPENFORGE_FRONTEND", "").strip()
+    candidatos = []
+    if env:
+        candidatos.append(Path(env).expanduser())
+    # repo_root/frontend/dist (backend/app/main.py → parents[2] = repo)
+    candidatos.append(Path(__file__).resolve().parents[2] / "frontend" / "dist")
+    for c in candidatos:
+        if (c / "index.html").is_file():
+            return c.resolve()
+    return None
+
+
+_DIST = _frontend_dist()
+if _DIST is not None:
+    _assets = _DIST / "assets"
+    if _assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=_assets), name="assets")
+
+    @app.get("/", include_in_schema=False)
+    def _spa_raiz():
+        return FileResponse(_DIST / "index.html")
+
+    @app.get("/{ruta:path}", include_in_schema=False)
+    def _spa(ruta: str):
+        cabeza = ruta.split("/", 1)[0]
+        if cabeza in {"api", "preview", "docs", "redoc", "openapi.json"}:
+            raise HTTPException(404)
+        archivo = (_DIST / ruta).resolve()
+        try:
+            ok = archivo.is_relative_to(_DIST) and archivo.is_file()
+        except (ValueError, OSError):
+            ok = False
+        if ok:
+            return FileResponse(archivo)
+        return FileResponse(_DIST / "index.html")

@@ -8,25 +8,21 @@ Lo pesado (CLI de Cursor/Gemini, builds, Playwright) corre en **la PC**, no en l
 - **Render (URL pública)** = respaldo en **modo prueba** si no hay laptop lista.
 - **Laptop del equipo** = demo “de verdad” con Cursor/Gemini conectado.
 
-## Arranque rápido (presentador)
+## Arranque rápido (presentador / cualquier PC)
 
 ```bash
-# En la raíz del repo
-cp backend/.env.example backend/.env
-# En backend/.env:
-#   OPENFORGE_MOCK=0          # o quítalo
-#   OPENFORGE_SANDBOX=local
-#   # opcional: GEMINI_API_KEY=... y OPENFORGE_MODELO_GEMINI=...
-#   # opcional: CURSOR_API_KEY=... (si no quieres login web de agent)
-
-./scripts/demo-local.sh
+# Un solo proceso: API + web (recomendado)
+./scripts/abrir-en-tu-pc.sh
+# → http://127.0.0.1:8765
+# Datos en ~/.openmeld/
 ```
 
-- Web: http://127.0.0.1:5173 (o el puerto que imprima Vite)
-- API: http://127.0.0.1:8765
+Windows: `.\scripts\abrir-en-tu-pc.ps1`.
 
-En la UI: **Conectar → Cursor** (login en el navegador con tu cuenta) o usa Gemini si tienes clave/CLI.
-Si algo falla: deja **Modo de prueba**.
+Alternativa con Vite en caliente: `./scripts/demo-local.sh` (API + front por separado).
+
+En la UI: **Conectar → Cursor** (tu cuenta en esta PC) o Gemini. Si falla: **Modo de prueba**.
+Opcional en `backend/.env`: `GITHUB_TOKEN`, `GEMINI_API_KEY`.
 
 ## Guion del pitch (2 min)
 

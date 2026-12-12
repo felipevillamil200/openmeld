@@ -16,9 +16,16 @@ from typing import Any
 import httpx
 
 def _elige_data() -> Path:
-    """Evita PermissionError si /app no es escribible (p. ej. USER 1000 en Docker)."""
+    """Evita PermissionError si /app no es escribible (p. ej. USER 1000 en Docker).
+
+    OPENFORGE_LOCAL=1 → datos en ~/.openmeld/ (cada PC su copia; sin servidor compartido).
+    """
     if os.getenv("OPENFORGE_DATA"):
-        return Path(os.environ["OPENFORGE_DATA"])
+        return Path(os.environ["OPENFORGE_DATA"]).expanduser()
+    if os.getenv("OPENFORGE_LOCAL") == "1":
+        local = Path.home() / ".openmeld" / "db.json"
+        local.parent.mkdir(parents=True, exist_ok=True)
+        return local
     candidato = Path(__file__).resolve().parent.parent / "data" / "db.json"
     try:
         candidato.parent.mkdir(parents=True, exist_ok=True)
