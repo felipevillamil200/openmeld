@@ -112,6 +112,46 @@ async def consultar(id):
             "version":version[:200] if isinstance(version,str) and version.isprintable() else None,
             "modelos":rows,"estado":estado}
 
+_ACTIVANDO = {id: asyncio.Lock() for id in MOTORES}
+
+
+async def activar(id):
+    if id not in MOTORES:
+        raise KeyError(id)
+    async with _ACTIVANDO[id]:
+        actual = await consultar(id)
+        if actual.get("activo"):
+            return {"ok": True, **actual}
+        exe = _binario(id)
+        if not exe or (os.name == "nt" and Path(exe).suffix.lower() != ".exe"):
+            return {"ok": False, **actual, "mensaje": "Abre el motor desde su aplicación oficial y vuelve a comprobar."}
+        if id == "local-ollama":
+            args = [exe, "serve"]
+            ruta = "/api/tags"
+        else:
+            args = [exe, "server", "start", "--bind", "127.0.0.1", "--port", "1234"]
+            ruta = "/v1/models"
+        # No copy of OpenMeld's cloud/API credentials into a local daemon.
+        env = {k: os.environ[k] for k in ("PATH","PATHEXT","SYSTEMROOT","SYSTEMDRIVE","WINDIR","COMSPEC","HOME","USERPROFILE","APPDATA","LOCALAPPDATA","TEMP","TMP","XDG_DATA_HOME","XDG_CONFIG_HOME") if k in os.environ}
+        env.update(OLLAMA_HOST="http://127.0.0.1:11434", NO_COLOR="1")
+        try:
+            subprocess.Popen(args, env=env, cwd=str(Path.home()), stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except OSError:
+            raise RuntimeError(f"No se pudo iniciar {MOTORES[id][0]}. Abre la aplicación oficial y vuelve a comprobar.") from None
+        # Wait for the HTTP server, not the full inventory/CLI on every iteration.
+        limite = asyncio.get_running_loop().time() + 20
+        while asyncio.get_running_loop().time() < limite:
+            await asyncio.sleep(0.8)
+            if isinstance(await _get(id, ruta), dict):
+                break
+        actual = await consultar(id)
+        if actual.get("activo"):
+            return {"ok": True, **actual}
+        return {"ok": False, **actual, "mensaje": "El servidor todavía no responde. Abre la aplicación local y vuelve a comprobar."}
+
+
 async def listar():
     async def motor(id):
         try:

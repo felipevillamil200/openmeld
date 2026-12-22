@@ -17,11 +17,11 @@ def carpeta():
     return Path(os.getenv("OPENFORGE_CREDENTIAL_DIR") or (Path.home() / ".openmeld" / "credenciales"))
 
 def _ruta(sid, proveedor):
-    from .sesiones import validar_id
+    from .sesiones import directorio_sesion
     from .catalogo import PROVEEDORES
     if proveedor not in PROVEEDORES:
         raise ValueError("Proveedor no válido")
-    return carpeta() / validar_id(sid) / (proveedor + ".dpapi")
+    return carpeta() / directorio_sesion(sid) / (proveedor + ".dpapi")
 
 def _dpapi(data: bytes, cifrar: bool) -> bytes:
     if not disponible():
@@ -61,9 +61,9 @@ def leer(sid, proveedor):
     if not disponible():
         return None
     ruta = _ruta(sid, proveedor)
-    if not ruta.is_file():
-        return None
-    return json.loads(_dpapi(ruta.read_bytes(), False))
+    if ruta.is_file():
+        return json.loads(_dpapi(ruta.read_bytes(), False))
+    return None
 
 def borrar(sid, proveedor):
     if disponible():

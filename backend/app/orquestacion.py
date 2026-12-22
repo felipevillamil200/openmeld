@@ -126,6 +126,8 @@ async def preparar(pid, ajuste="", roles=None, ciclos=None):
     from .orquestador import _evento
     p=store.get_project(pid)
     uso=p["uso"]
+    if p.get("orquestacion_cancelada"):
+        return
     try:
         principal={k:v for k,v in p["conexion"].items() if k!="roles"}
         conexiones={}
@@ -143,6 +145,8 @@ async def preparar(pid, ajuste="", roles=None, ciclos=None):
         with ia.conexion(config),ia.presupuesto(uso):
             componentes=[]
             for c in seleccionar(p,p["seleccion"],preparar_plan=True):
+                if (store.get_project(pid) or {}).get("orquestacion_cancelada"):
+                    return
                 await _evento(pid,"Planificador","trabajando",f"Inspeccionando {c['repo']} sin ejecutar código.")
                 sha=c.get("commit") or await github.commit(c["repo"],c["rama"])
                 if not re.fullmatch(r"[a-f0-9]{40}",sha): raise ValueError("Commit no verificable.")
@@ -327,8 +331,12 @@ async def preparar(pid, ajuste="", roles=None, ciclos=None):
                 plan["trasplante_hash"]=tr.sello(plan)
             propuesta["orquestacion_v3"]={"version":v3.VERSION,"referencias":v3.REFERENCIAS,"escritura":"secuencial","coordinacion":"dependencias_validadas"}
             if p.get("trasplante"):plan["trasplante_hash"]=tr.sello(plan)
+            if (store.get_project(pid) or {}).get("orquestacion_cancelada"):
+                return
             documentar(pid,req,plan)
             await _evento(pid,"Planificador","listo","Plan preparado para revisar." if not bloqueos else "La selección tiene incompatibilidades.")
+        if (store.get_project(pid) or {}).get("orquestacion_cancelada"):
+            return
         await store.update(pid,status="orquestacion",plan_integracion=plan,politica_entrega="e2e",uso=uso,error_plan=None)
     except Exception as exc:
         diagnostico=str(exc) if isinstance(exc,ia.IAConexionInterrumpida) else "Fallo interno de planificacion ("+type(exc).__name__+")."

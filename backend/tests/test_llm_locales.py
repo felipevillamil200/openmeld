@@ -6,6 +6,9 @@ import httpx
 from pydantic import BaseModel
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 os.environ["OPENFORGE_LOCAL"]="1"
+# This suite tests the optional no-GitHub local mode; authenticated ownership
+# is covered by test_github_ia_sesion and test_prueba_conexion.
+os.environ["GITHUB_CLIENT_ID"]=""
 from app.ia import llm_locales as l,modelos_disponibles as md
 from app import ia
 from app.main import app
@@ -65,6 +68,15 @@ async def main():
             except ValueError:pass
             else:raise AssertionError("Offline model accepted")
 asyncio.run(main())
+async def probar_activacion():
+    offline = {"id":"local-lmstudio","nombre":"LM Studio","instalado":True,"activo":False,"modelos":[],"estado":"apagado","version":None}
+    online = {**offline,"activo":True,"estado":"activo"}
+    with patch.object(l,"consultar",new=AsyncMock(side_effect=[offline,online])), patch.object(l,"_binario",return_value="fixture.exe"), patch.object(l,"_get",new=AsyncMock(return_value={"data":[]})), patch.object(l.subprocess,"Popen") as iniciar, patch.dict(os.environ,{"OPENAI_API_KEY":"fixture-not-for-child"}):
+        result = await l.activar("local-lmstudio")
+        assert result["ok"] and result["activo"]
+        assert iniciar.call_args.args[0][-4:] == ["--bind","127.0.0.1","--port","1234"]
+        assert "OPENAI_API_KEY" not in iniciar.call_args.kwargs["env"]
+asyncio.run(probar_activacion())
 h={"X-Sesion":"local_fixture_123456789"}
 with TestClient(app,base_url="http://127.0.0.1",client=("127.0.0.1",50000)) as c:
     with patch.object(l,"listar",new=AsyncMock(return_value=[])):

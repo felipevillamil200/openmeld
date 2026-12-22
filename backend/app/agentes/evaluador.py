@@ -177,7 +177,7 @@ def actualizar_estados_reuso(fichas):
                 for nombre in d["repos"]]
 
 
-async def evaluar(candidatos: list[dict], requisitos: dict, categoria: dict, progreso=None, usar_modelo=True, estado_calificacion=None, progreso_calificacion=None, *, spari=False, trasplante=False, contexto_investigacion=None, diagnosticos_previos=None, guardar_diagnostico=None, forzar_diagnostico=False) -> dict:
+async def evaluar(candidatos: list[dict], requisitos: dict, categoria: dict, progreso=None, usar_modelo=True, estado_calificacion=None, progreso_calificacion=None, *, spari=False, trasplante=False, contexto_investigacion=None, diagnosticos_previos=None, guardar_diagnostico=None, forzar_diagnostico=False, verificar_todos=False) -> dict:
     from .. import auditoria_evidencias as audit
     firma = audit.politica() if diagnosticos_previos is not None or guardar_diagnostico else None
     estado = estado_calificacion
@@ -186,7 +186,8 @@ async def evaluar(candidatos: list[dict], requisitos: dict, categoria: dict, pro
     fichas = [_ficha_datos({**c, "commit": (estado or {}).get("commits", {}).get(c["repo"], c.get("commit"))}, categoria) for c in candidatos]
     if usar_modelo:
         estado = await calificacion.calificar(fichas, requisitos, estado, progreso_calificacion,
-                                             spari=spari, contexto_investigacion=contexto_investigacion)
+                                             spari=spari, contexto_investigacion=contexto_investigacion,
+                                             exigir_cobertura_completa=contexto_investigacion is not None)
     con_modelo = bool(estado and estado.get("finalizada") and estado.get("valoraciones"))
     for f in fichas:
         v = (estado or {}).get("valoraciones", {}).get(f["repo"])
@@ -215,7 +216,7 @@ async def evaluar(candidatos: list[dict], requisitos: dict, categoria: dict, pro
     # relevant assessed candidate from security inspection. Ungraded and
     # unrelated discoveries remain visible without being auto-recommended.
     modelo_finalizado=bool(estado and estado.get("finalizada"))
-    shortlist = [f for f in fichas if _objetivo_diagnostico(f,modelo_finalizado)]
+    shortlist = [f for f in fichas if verificar_todos or _objetivo_diagnostico(f,modelo_finalizado)]
     resumen={"estado":"analizando","total":len(fichas),"repositorios":[
         {"repo":f["repo"],"estado":"espera",
          "detalle":("Licencia no admitida para reutilización; el diagnóstico no cambia esa restricción." if f["excluido"] else

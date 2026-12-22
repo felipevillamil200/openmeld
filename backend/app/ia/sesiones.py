@@ -5,8 +5,10 @@ Nada de esto va a git ni a la BD. Las credenciales viven solo en disco efímero.
 from __future__ import annotations
 
 import os
+import secrets
 import re
 import shutil
+import sqlite3
 import tempfile
 import time
 from pathlib import Path
@@ -22,6 +24,47 @@ TTL = _ttl()
 MAX_SESIONES = int(os.getenv("OPENFORGE_MAX_SESIONES", "25"))
 RE_SESION = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 
+_ID_DB = Path(os.getenv("OPENFORGE_IDENTITY_DB") or (
+    Path.home() / ".openmeld" / "identity.sqlite3"
+    if os.getenv("OPENFORGE_LOCAL") == "1"
+    else Path(__file__).resolve().parents[2] / "data" / "identity.sqlite3"
+))
+_ID_CACHE: str | None = None
+
+
+def identidad_instalacion() -> str:
+    """Returns one stable local identity shared by all browsers on this installation."""
+    global _ID_CACHE
+    if _ID_CACHE:
+        return _ID_CACHE
+    _ID_DB.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(_ID_DB) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS installation_identity (id TEXT PRIMARY KEY)")
+        row = db.execute("SELECT id FROM installation_identity LIMIT 1").fetchone()
+        if row and RE_SESION.fullmatch(row[0]):
+            _ID_CACHE = row[0]
+        else:
+            _ID_CACHE = secrets.token_urlsafe(24)
+            db.execute("DELETE FROM installation_identity")
+            db.execute("INSERT INTO installation_identity(id) VALUES (?)", (_ID_CACHE,))
+            db.commit()
+    db.close()
+    return _ID_CACHE
+
+
+def id_sesion(sid: str | None) -> str:
+    """Use the installation identity locally; retain browser sessions for hosted deployments."""
+    sid = validar_id(sid or "")
+    if os.getenv("OPENFORGE_LOCAL") == "1":
+        return identidad_instalacion()
+    return sid
+
+
+def misma_instalacion(a: str | None, b: str | None) -> bool:
+    if a == b:
+        return True
+    return os.getenv("OPENFORGE_LOCAL") == "1" and bool(a) and bool(b)
+
 
 def validar_id(sid: str) -> str:
     if not RE_SESION.match(sid or ""):
@@ -29,8 +72,42 @@ def validar_id(sid: str) -> str:
     return sid
 
 
+def directorio_sesion(sid: str) -> Path:
+    """Map only server-authenticated GitHub identities to a separate safe namespace.
+
+    Browser headers continue to use validar_id, never this mapping.
+    """
+    if re.fullmatch(r"github:[0-9]{1,30}", sid or ""):
+        return Path("github") / sid.split(":", 1)[1]
+    return Path(validar_id(sid))
+
+
+def auto_cli_permitida(sid: str, proveedor: str) -> bool:
+    """Remember deliberate native CLI disconnections beyond temporary HOMEs."""
+    directorio_sesion(sid)
+    if proveedor not in ("codex", "antigravity"):
+        return False
+    _ID_DB.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(_ID_DB) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS cli_auto_preference (sid TEXT, provider TEXT, allowed INTEGER NOT NULL, PRIMARY KEY (sid, provider))")
+        fila = db.execute("SELECT allowed FROM cli_auto_preference WHERE sid=? AND provider=?", (sid, proveedor)).fetchone()
+    db.close()
+    return fila is None or bool(fila[0])
+
+
+def permitir_auto_cli(sid: str, proveedor: str, permitido: bool) -> None:
+    directorio_sesion(sid)
+    if proveedor not in ("codex", "antigravity"):
+        return
+    _ID_DB.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(_ID_DB) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS cli_auto_preference (sid TEXT, provider TEXT, allowed INTEGER NOT NULL, PRIMARY KEY (sid, provider))")
+        db.execute("INSERT OR REPLACE INTO cli_auto_preference (sid, provider, allowed) VALUES (?, ?, ?)", (sid, proveedor, int(permitido)))
+    db.close()
+
+
 def home(sid: str, proveedor: str) -> Path:
-    p = RAIZ / validar_id(sid) / proveedor
+    p = RAIZ / directorio_sesion(sid) / proveedor
     p.mkdir(parents=True, exist_ok=True, mode=0o700)
     return p
 
@@ -57,11 +134,14 @@ def entorno(sid: str, proveedor: str) -> dict:
 def contar_sesiones() -> int:
     if not RAIZ.exists():
         return 0
-    return sum(1 for d in RAIZ.iterdir() if d.is_dir())
+    github = RAIZ / "github"
+    locales = sum(1 for d in RAIZ.iterdir() if d.is_dir() and d != github)
+    cuentas = sum(1 for d in github.iterdir() if d.is_dir()) if github.is_dir() else 0
+    return locales + cuentas
 
 
 def borrar(sid: str, proveedor: str | None = None) -> None:
-    base = RAIZ / validar_id(sid)
+    base = RAIZ / directorio_sesion(sid)
     p = base / proveedor if proveedor else base
     shutil.rmtree(p, ignore_errors=True)
     if proveedor and base.exists() and not any(base.iterdir()):
@@ -72,7 +152,11 @@ def limpiar_viejas() -> None:
     ahora = time.time()
     if not RAIZ.exists():
         return
-    for d in RAIZ.iterdir():
+    github = RAIZ / "github"
+    directorios = [d for d in RAIZ.iterdir() if d != github]
+    if github.is_dir():
+        directorios.extend(github.iterdir())
+    for d in directorios:
         try:
             if ahora - d.stat().st_mtime > _ttl():
                 shutil.rmtree(d, ignore_errors=True)

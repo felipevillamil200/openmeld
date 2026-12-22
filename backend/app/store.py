@@ -9,8 +9,10 @@ Todas las lecturas y escrituras pasan por este módulo.
 import asyncio
 import json
 import logging
+import shutil
 import os
 from pathlib import Path
+from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -45,7 +47,7 @@ SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 log = logging.getLogger("openforge.store")
 
 _lock = asyncio.Lock()
-_db: dict[str, Any] = {"projects": {}, "slugs": {}}
+_db: dict[str, Any] = {"projects": {}, "slugs": {}, "trash": {}}
 _pendientes: set[asyncio.Task] = set()
 
 
@@ -59,8 +61,21 @@ def _cabeceras(extra: dict | None = None) -> dict:
 
 def load() -> None:
     global _db
-    if DATA_FILE.exists():
-        _db = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+    for fuente in (DATA_FILE, DATA_FILE.with_suffix(".bak")):
+        if not fuente.exists():
+            continue
+        try:
+            candidato=json.loads(fuente.read_text(encoding="utf-8"))
+            if isinstance(candidato,dict) and isinstance(candidato.get("projects"),dict):
+                _db=candidato
+                _db.setdefault("projects", {})
+                _db.setdefault("slugs", {})
+                _db.setdefault("trash", {})
+                break
+        except (OSError, json.JSONDecodeError):
+            continue
+
+
     if usa_supabase():
         try:
             r = httpx.get(f"{SUPABASE_URL}/rest/v1/projects", params={"select": "id,documento"},
@@ -114,6 +129,11 @@ def _save() -> None:
         json.dump(_db,f,ensure_ascii=False,indent=1)
         f.flush()
         os.fsync(f.fileno())
+    # Keep the last valid database before replacing it, so a failed reload
+    # or interrupted write has a recoverable local snapshot.
+    respaldo = DATA_FILE.with_suffix(".bak")
+    if DATA_FILE.exists():
+        shutil.copy2(DATA_FILE, respaldo)
     # Windows readers/antivirus can briefly deny an atomic replacement.
     # Keep the previous valid JSON intact and retry only sharing/access
     # conflicts, not arbitrary filesystem failures. Persistent denial fails.
@@ -173,10 +193,18 @@ def proyectos_interrumpidos():
 
 
 def proyectos_sesion(sid: str) -> list[dict]:
-    """Only local projects still bound to this exact browser session."""
+    """Projects bound to this local installation, regardless of browser."""
+    from .ia import sesiones
     return [p for p in _db["projects"].values()
-            if (p.get("conexion") or {}).get("sesion") == sid]
+            if not p.get("eliminado_en") and sesiones.misma_instalacion((p.get("conexion") or {}).get("sesion"), sid)]
 
+
+
+def proyectos_papelera_sesion(sid: str) -> list[dict]:
+    """Projects moved to the recycle bin for this local installation."""
+    from .ia import sesiones
+    return [p for p in _db["projects"].values()
+            if p.get("eliminado_en") and sesiones.misma_instalacion((p.get("conexion") or {}).get("sesion"), sid)]
 
 def get_project(project_id: str) -> dict | None:
     return _db["projects"].get(project_id)
@@ -238,10 +266,11 @@ class EliminacionOcupada(Exception):
 async def eliminar_proyecto(pid: str, sid: str, despliegues_activos: set[str] | None = None) -> None:
     """Delete persistent record and managed artifacts; serialize against writers."""
     from . import workspace
+    from .ia import sesiones
     workspace._id(pid)
     async with _lock:
         p = _db["projects"].get(pid)
-        if not p or (p.get("conexion") or {}).get("sesion") != sid:
+        if not p or not sesiones.misma_instalacion((p.get("conexion") or {}).get("sesion"), sid):
             raise KeyError(pid)
         if p.get("status") in ("trabajando", "eliminando") or (despliegues_activos is not None and pid in despliegues_activos):
             raise EliminacionOcupada("El proyecto está en proceso. Actualiza el historial cuando termine.")
@@ -278,3 +307,33 @@ async def eliminar_proyecto(pid: str, sid: str, despliegues_activos: set[str] | 
             _db["projects"][pid] = p
             _db["slugs"].update(slugs)
             raise
+
+
+async def mover_a_papelera(pid: str, sid: str, despliegues_activos: set[str] | None = None) -> None:
+    """Soft-delete a project while keeping its document and workspace recoverable."""
+    from .ia import sesiones
+    async with _lock:
+        p = _db["projects"].get(pid)
+        if not p or p.get("eliminado_en") or not sesiones.misma_instalacion((p.get("conexion") or {}).get("sesion"), sid):
+            raise KeyError(pid)
+        if p.get("status") in ("trabajando", "eliminando") or (despliegues_activos is not None and pid in despliegues_activos):
+            raise EliminacionOcupada("El proyecto está en proceso. Actualiza el historial cuando termine.")
+        p["eliminado_en"] = datetime.now(timezone.utc).isoformat()
+        p["estado_antes_de_papelera"] = p.get("status")
+        _save()
+        _copiar(p)
+
+
+async def restaurar_de_papelera(pid: str, sid: str) -> None:
+    """Restore a soft-deleted project without recreating its ID or workspace."""
+    from .ia import sesiones
+    async with _lock:
+        p = _db["projects"].get(pid)
+        if not p or not p.get("eliminado_en") or not sesiones.misma_instalacion((p.get("conexion") or {}).get("sesion"), sid):
+            raise KeyError(pid)
+        estado = p.pop("estado_antes_de_papelera", None) or "error"
+        p.pop("eliminado_en", None)
+        p["status"] = estado
+        _save()
+        _copiar(p)
+

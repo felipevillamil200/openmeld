@@ -13,6 +13,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Resolve the execution mode before any authentication, vault, DB or IA module
+# chooses its storage. A request must never change the process-wide mode.
+from .modo_arranque import configurar as configurar_modo_arranque
+configurar_modo_arranque()
+
 from pathlib import Path  # noqa: E402
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request  # noqa: E402
@@ -20,11 +25,11 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, StreamingResponse, Response  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
-from . import categorias, conexiones, despliegue, ia, orquestador, store, orquestacion, entrega_local, runtime_local  # noqa: E402
+from . import auth_github, categorias, conexiones, despliegue, ia, orquestador, store, orquestacion, entrega_local, runtime_local  # noqa: E402
 from .herramientas import github, licencias  # noqa: E402
 from .ia import sesiones as sesiones_ia  # noqa: E402
 from .ia.proveedores import CLIS  # noqa: E402
-from .models import Despliegue, Eleccion, NuevoProyecto, Respuestas, SeleccionRepos, SolicitudPlan, ConfirmacionPlan, PresupuestoProyecto, SolicitudAlternativas  # noqa: E402
+from .models import Despliegue, Eleccion, NuevoProyecto, CambioConexion, Respuestas, SeleccionRepos, SolicitudPlan, ConfiguracionRoles, ConfirmacionPlan, PresupuestoProyecto, SolicitudAlternativas  # noqa: E402
 from .validacion import sandbox  # noqa: E402
 
 
@@ -60,6 +65,7 @@ app = FastAPI(title="OpenForge AI", version="0.3.0", description=DESCRIPCION, op
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",")],
                    allow_methods=["*"], allow_headers=["*"])
 app.include_router(conexiones.router)
+app.include_router(auth_github.router)
 store.load()
 
 
@@ -128,6 +134,8 @@ def _proyecto(pid: str) -> dict:
     p = store.get_project(pid)
     if not p:
         raise HTTPException(404, "Proyecto no encontrado")
+    if p.get("eliminado_en"):
+        raise HTTPException(404, "Proyecto no encontrado")
     if p.get("status") == "eliminando":
         raise HTTPException(409, "El proyecto se está eliminando.")
     return p
@@ -137,11 +145,11 @@ def _proteger_clave(p: dict, request: Request):
     c = p.get("conexion") or {}
     if c.get("proveedor") in CLIS or c.get("proveedor") in ia.llm_locales.MOTORES:
         conexiones._local(request)
-        if request.headers.get("x-sesion") != c.get("sesion"):
+        if not sesiones_ia.misma_instalacion(c.get("sesion"), conexiones._sid(request.headers.get("x-sesion"), request)):
             raise HTTPException(403, "El proyecto pertenece a otra sesión.")
     if c.get("proveedor", "").startswith("api-"):
         conexiones._local(request)
-        if request.headers.get("x-sesion") != c.get("sesion"):
+        if not sesiones_ia.misma_instalacion(c.get("sesion"), conexiones._sid(request.headers.get("x-sesion"), request)):
             raise HTTPException(403, "El proyecto pertenece a otra sesión.")
         if not ia.claves.obtener(c["sesion"], c["proveedor"][4:]):
             raise HTTPException(409, "Reconecta la clave API antes de continuar.")
@@ -185,13 +193,16 @@ async def crear(body: NuevoProyecto, request: Request, tasks: BackgroundTasks):
         raise HTTPException(400, "Selecciona un motor de IA: API Key, CLI o LLM local.")
     if not body.modelo:
         raise HTTPException(409, "Elige un modelo antes de crear el proyecto.")
+    if auth_github._configurada() and not auth_github.identidad(request):
+        raise HTTPException(401, "Inicia sesión con GitHub antes de crear un proyecto.")
     _limitar(request)
     pid = secrets.token_urlsafe(12)
     conexion = None
     if body.conexion:
+        conexiones._local(request)
         sid = request.headers.get("x-sesion") or request.headers.get("X-Sesion")
         try:
-            sid = sesiones_ia.validar_id(sid or "")
+            sid = conexiones._sid(sid, request)
         except ValueError as exc:
             raise HTTPException(400, "Para usar una conexión de IA envía el header X-Sesion") from exc
         if body.conexion in ia.llm_locales.MOTORES:
@@ -249,7 +260,7 @@ async def crear(body: NuevoProyecto, request: Request, tasks: BackgroundTasks):
 @app.get("/api/projects", tags=["Proyectos"], summary="Historial privado de la sesión")
 def historial(request: Request):
     conexiones._local(request)
-    sid = conexiones._sid(request.headers.get("x-sesion"))
+    sid = conexiones._sid(request.headers.get("x-sesion"), request)
     resumenes = []
     for p in store.proyectos_sesion(sid):
         eventos = p.get("events") or []
@@ -270,23 +281,63 @@ def historial(request: Request):
 _despliegues_activos: set[str] = set()
 
 
-@app.delete("/api/projects/{pid}", tags=["Proyectos"], summary="Eliminar proyecto y archivos locales")
+@app.delete("/api/projects/{pid}", tags=["Proyectos"], summary="Enviar proyecto a la papelera")
 async def eliminar(pid: str, request: Request):
     conexiones._local(request)
-    sid = conexiones._sid(request.headers.get("x-sesion"))
+    sid = conexiones._sid(request.headers.get("x-sesion"), request)
     p = _proyecto(pid)
-    if (p.get("conexion") or {}).get("sesion") != sid:
+    if not sesiones_ia.misma_instalacion((p.get("conexion") or {}).get("sesion"), sid):
         raise HTTPException(404, "Proyecto no encontrado")
     if pid in _despliegues_activos:
         raise HTTPException(409, "Hay una operación de despliegue en curso. Intenta cuando termine.")
     try:
-        await store.eliminar_proyecto(pid, sid, _despliegues_activos)
+        await store.mover_a_papelera(pid, sid, _despliegues_activos)
     except KeyError:
         raise HTTPException(404, "Proyecto no encontrado") from None
     except store.EliminacionOcupada as exc:
         raise HTTPException(409, str(exc)) from None
     except (OSError, ValueError, RuntimeError, httpx.HTTPError):
-        raise HTTPException(503, "No se completó el borrado. Es posible que se hayan eliminado algunos archivos; el registro se conserva para reintentar.") from None
+        raise HTTPException(503, "No se pudo enviar el proyecto a la papelera. El proyecto se conserva para reintentar.") from None
+    return {"ok": True}
+
+
+@app.get("/api/projects/trash", tags=["Proyectos"], summary="Papelera de proyectos")
+def papelera(request: Request):
+    conexiones._local(request)
+    sid = conexiones._sid(request.headers.get("x-sesion"), request)
+    resumenes = []
+    for p in store.proyectos_papelera_sesion(sid):
+        resumenes.append({
+            "id": p["id"], "descripcion": p.get("descripcion", ""),
+            "nombre": (p.get("requisitos") or {}).get("nombre_negocio"),
+            "status": p.get("estado_antes_de_papelera", "error"),
+            "eliminado_en": p.get("eliminado_en"),
+        })
+    return sorted(resumenes, key=lambda p: p.get("eliminado_en") or "", reverse=True)
+
+
+@app.post("/api/projects/{pid}/restore", tags=["Proyectos"], summary="Restaurar proyecto de la papelera")
+async def restaurar(pid: str, request: Request):
+    conexiones._local(request)
+    sid = conexiones._sid(request.headers.get("x-sesion"), request)
+    p = store.get_project(pid)
+    if not p or not p.get("eliminado_en") or not sesiones_ia.misma_instalacion((p.get("conexion") or {}).get("sesion"), sid):
+        raise HTTPException(404, "Proyecto no encontrado en la papelera")
+    await store.restaurar_de_papelera(pid, sid)
+    return {"ok": True}
+
+
+@app.delete("/api/projects/{pid}/trash", tags=["Proyectos"], summary="Eliminar proyecto definitivamente")
+async def eliminar_definitivamente(pid: str, request: Request):
+    conexiones._local(request)
+    sid = conexiones._sid(request.headers.get("x-sesion"), request)
+    p = store.get_project(pid)
+    if not p or not p.get("eliminado_en") or not sesiones_ia.misma_instalacion((p.get("conexion") or {}).get("sesion"), sid):
+        raise HTTPException(404, "Proyecto no encontrado en la papelera")
+    try:
+        await store.eliminar_proyecto(pid, sid, _despliegues_activos)
+    except KeyError:
+        raise HTTPException(404, "Proyecto no encontrado en la papelera") from None
     return {"ok": True}
 
 
@@ -303,6 +354,7 @@ def ver(pid: str):
         publico["recomendacion_ia"]=recomendacion.vista(p)
         from .agentes import ampliacion
         publico["ampliacion_disponible"]=ampliacion.alcance(p)
+        publico["verificaciones_pendientes"]=sum(1 for _ in ampliacion.pendientes(p))
         publico["calificaciones_pendientes"]=[c["repo"] for c in recomendacion.sin_calificar(p)]
         disponibles=recomendacion.elegibles(p)
         publico["fuentes_admisibles_recomendacion"]=list(disponibles)
@@ -393,8 +445,8 @@ async def responder(pid: str, body: Respuestas, request: Request, tasks: Backgro
 
 def _dueno_orquestacion(p, request):
     conexiones._local(request)
-    sid=conexiones._sid(request.headers.get("x-sesion"))
-    if (p.get("conexion") or {}).get("sesion") != sid:
+    sid=conexiones._sid(request.headers.get("x-sesion"), request)
+    if not sesiones_ia.misma_instalacion((p.get("conexion") or {}).get("sesion"), sid):
         raise HTTPException(404,"Proyecto no encontrado")
 
 
@@ -429,6 +481,63 @@ def _guardar_seleccion(p, repos):
     p.update(seleccion=repos,status="esperando_aprobacion",plan_integracion=None,error_plan=None)
     if revisable:
         p.update(vista_previa=None,runtime_version=None,runtime_huella=None,aceptacion=[],resultado_funcional="revision",error=None)
+
+
+@app.put("/api/projects/{pid}/connection",tags=["Proyectos"])
+async def cambiar_conexion(pid:str,body:CambioConexion,request:Request):
+    proyecto=_proyecto(pid)
+    _dueno_orquestacion(proyecto,request)
+    if proyecto.get("status")=="listo":
+        raise HTTPException(409,"El proyecto ya terminó y no necesita cambiar de motor.")
+    if proyecto.get("status")=="trabajando":
+        raise HTTPException(409,"Espera a que termine la operación actual antes de cambiar de motor.")
+
+    conexiones._local(request)
+    sid=conexiones._sid(request.headers.get("x-sesion"), request)
+    conexion={"proveedor":body.conexion,"sesion":sid,"modelo":body.modelo}
+    if body.conexion in ia.llm_locales.MOTORES:
+        conexiones._local(request)
+    elif body.conexion.startswith("api-"):
+        proveedor=body.conexion[4:]
+        cred=ia.claves.obtener(sid,proveedor)
+        if not cred:
+            raise HTTPException(409,"Conecta primero la clave API de ese proveedor.")
+        conexion["revision"]=cred.revision
+    else:
+        prov=conexiones._prov(body.conexion,request)
+        try:
+            if not await asyncio.wait_for(prov.conectado(sid),40):
+                raise HTTPException(409,"La cuenta CLI no está conectada.")
+            bloqueo=await prov.bloqueo_ejecucion(sid,body.modelo)
+            if bloqueo:
+                raise HTTPException(409,bloqueo)
+            revision=await asyncio.wait_for(prov.revision_conexion(sid),30)
+            if not revision:
+                raise HTTPException(409,"No se pudo verificar la cuenta CLI. Vuelve a autorizarla.")
+            conexion["revision"]=revision
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(409,"No se pudo verificar el nuevo motor de IA.") from None
+
+    try:
+        from .ia import modelos_disponibles
+        await asyncio.wait_for(
+            modelos_disponibles.validar(sid,body.conexion,body.modelo,revision_esperada=conexion.get("revision")),
+            55,
+        )
+    except (ValueError,PermissionError) as exc:
+        raise HTTPException(409,str(exc)) from None
+    except Exception:
+        raise HTTPException(409,"No se pudo confirmar el modelo seleccionado.") from None
+
+    def actualizar(p):
+        if p.get("status")=="trabajando":
+            raise HTTPException(409,"La etapa ya se está ejecutando.")
+        p.update(conexion=conexion,proveedor_ia=body.conexion,modelo_ia=body.modelo,error=None)
+        return {"ok":True,"proveedor_ia":body.conexion,"modelo_ia":body.modelo}
+
+    return await _mutar_orquestacion(pid,actualizar)
 
 
 @app.put("/api/projects/{pid}/budget",tags=["Proyectos"])
@@ -606,15 +715,28 @@ async def reintentar_proteccion(pid:str,request:Request,tasks:BackgroundTasks,re
     return {"ok":True,"validacion_solo":validar_solo}
 
 @app.post("/api/projects/{pid}/assembly/explore",tags=["Proyectos"])
-async def explorar_piezas(pid:str,request:Request,tasks:BackgroundTasks,solo_calificar:bool=False):
+async def explorar_piezas(pid:str,request:Request,tasks:BackgroundTasks,solo_calificar:bool=False,solo_verificar:bool=False,completar_pendientes:bool=False):
     _dueno_orquestacion(_proyecto(pid),request)
     from .agentes import ampliacion, recomendacion
     def iniciar(p):
-        if not ampliacion.alcance(p) or (solo_calificar and not recomendacion.sin_calificar(p)):
+        if sum((solo_calificar,solo_verificar,completar_pendientes))>1:
+            raise HTTPException(409,"Elige calificar o verificar pendientes.")
+        if solo_verificar:
+            if (p.get("status")!="esperando_aprobacion" or not p.get("requisitos_confirmados")
+                    or (p.get("plan_integracion") or {}).get("aprobado")
+                    or not list(ampliacion.pendientes(p))):
+                raise HTTPException(409,"No hay repositorios pendientes por verificar en este momento.")
+        elif solo_calificar:
+            if not recomendacion.sin_calificar(p):
+                raise HTTPException(409,"No hay repositorios pendientes por calificar en este momento.")
+        elif completar_pendientes:
+            if not ampliacion.alcance(p) or (not list(ampliacion.pendientes(p)) and not recomendacion.sin_calificar(p)):
+                raise HTTPException(409,"No hay fuentes para completar en este momento. Revisa la etapa y el presupuesto.")
+        elif not ampliacion.alcance(p):
             raise HTTPException(409,"No hay fuentes para ampliar en este momento. Revisa la etapa y el presupuesto.")
         p.update(status="trabajando",etapa_orquestacion="recomendacion",resultado_ampliacion=None,error=None)
     await _mutar_orquestacion(pid,iniciar)
-    tasks.add_task(orquestador.ampliar_ensamblaje,pid,solo_calificar=solo_calificar)
+    tasks.add_task(orquestador.ampliar_ensamblaje,pid,solo_calificar=solo_calificar,solo_verificar=solo_verificar,completar_pendientes=completar_pendientes)
     return {"ok":True}
 
 
@@ -679,15 +801,41 @@ async def abrir_orquestacion(pid:str,request:Request):
         if p["status"]!="esperando_aprobacion" or not p.get("seleccion"):
             raise HTTPException(409,"Selecciona al menos un repositorio.")
         _validar_eleccion(p,p["seleccion"])
-        p.update(status="orquestacion",plan_integracion=None,error_plan=None)
+        p.update(status="orquestacion",plan_integracion=None,error_plan=None,orquestacion_cancelada=False)
     await _mutar_orquestacion(pid,abrir)
+    return {"ok":True}
+
+
+@app.post("/api/projects/{pid}/orchestration/cancel",tags=["Proyectos"])
+async def cancelar_orquestacion(pid:str,request:Request):
+    _dueno_orquestacion(_proyecto(pid),request)
+    def cancelar(p):
+        if p.get("status")!="trabajando" or p.get("etapa_orquestacion")!="plan":
+            raise HTTPException(409,"No hay una planificación en curso.")
+        p.update(status="esperando_aprobacion",etapa_orquestacion=None,plan_integracion=None,
+                 error_plan=None,orquestacion_cancelada=True)
+    await _mutar_orquestacion(pid,cancelar)
+    return {"ok":True}
+
+@app.put("/api/projects/{pid}/orchestration-roles",tags=["Proyectos"])
+async def guardar_roles(pid:str,body:ConfiguracionRoles,request:Request):
+    _dueno_orquestacion(_proyecto(pid),request)
+    def guardar(p):
+        if p["status"] not in ("orquestacion","esperando_aprobacion"):
+            raise HTTPException(409,"No se pueden cambiar los modelos durante una operación en curso.")
+        p.update(roles_ia={r:c.model_dump() for r,c in body.roles.items()},modo_orquestacion=body.modo)
+    await _mutar_orquestacion(pid,guardar)
     return {"ok":True}
 
 
 @app.post("/api/projects/{pid}/plan",tags=["Proyectos"])
 async def generar_plan(pid:str,body:SolicitudPlan,request:Request,tasks:BackgroundTasks):
     _dueno_orquestacion(_proyecto(pid),request)
-    await _mutar_orquestacion(pid,_iniciar_plan)
+    
+    def iniciar(p):
+        _iniciar_plan(p)
+        p.update(roles_ia={r:c.model_dump() for r,c in body.roles.items()},modo_orquestacion="manual" if body.roles else "auto")
+    await _mutar_orquestacion(pid,iniciar)
     tasks.add_task(orquestacion.preparar,pid,body.ajuste,
                    {r:c.model_dump() for r,c in body.roles.items()},body.ciclos)
     return {"ok":True}

@@ -36,7 +36,9 @@ más de 512 MB de RAM (Playwright + npm).
 |---|---|---|
 | `OPENFORGE_MOCK` | `1` = agentes por reglas, sin IA | sí, hasta tener clave |
 | `ANTHROPIC_API_KEY` | agentes con Claude (quitar `OPENFORGE_MOCK`) | no |
-| `GITHUB_TOKEN` | más búsquedas por minuto en GitHub (token de solo lectura) | no |
+| `GITHUB_CLIENT_ID` | inicio de sesión GitHub Device Flow y cuota por usuario | recomendado |
+| `FRONTEND_URL` | URL pública de la web | no |
+| `GITHUB_TOKEN` | respaldo del servidor si no hay sesión GitHub (cuota compartida) | no |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | guardar proyectos en Supabase | no |
 | `VERCEL_TOKEN` (+ `VERCEL_TEAM_ID`) | botón «Desplegar en Vercel» de cada proyecto | no |
 | `CORS_ORIGINS` | URL de la web (o `*`) | no |

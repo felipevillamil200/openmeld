@@ -7,6 +7,7 @@ import os
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from . import auth_github
 from .ia import sesiones, claves
 from fastapi import Request, Response
 from urllib.parse import urlsplit
@@ -17,9 +18,11 @@ from .ia.proveedores.catalogo_cli import CATALOGO_CLI, instalado as detectar_cli
 router = APIRouter(prefix="/api/conexiones", tags=["Conexiones IA"])
 
 
-def _sid(x_sesion: str | None) -> str:
+def _sid(x_sesion: str | None, request: Request | None = None) -> str:
     try:
-        return sesiones.validar_id(x_sesion or "")
+        if request is not None and (identidad := auth_github.identidad(request)):
+            return identidad
+        return sesiones.id_sesion(x_sesion)
     except ValueError as exc:
         raise HTTPException(400, "Falta o es inválido el header X-Sesion") from exc
 
@@ -38,19 +41,51 @@ class CodigoBody(BaseModel):
     codigo: str = Field(min_length=4, max_length=64)
 
 
+_NATIVAS = ("codex", "antigravity")
+_AUTO_LOCKS = {id: asyncio.Lock() for id in _NATIVAS}
+
+
+@router.post("/reutilizar-locales", summary="Reutilizar sesiones CLI existentes después del login")
+async def reutilizar_locales(request: Request):
+    _local(request)
+    sid = auth_github.identidad(request)
+    if not sid:
+        raise HTTPException(401, "Inicia sesión en OpenMeld antes de reutilizar las cuentas del equipo.")
+
+    async def preparar(id):
+        p = CLIS.get(id)
+        async with _AUTO_LOCKS[id]:
+            try:
+                if not p or not p.compatible_local() or not p.disponible() or not hasattr(p, "reutilizar_nativa"):
+                    return {"id": id, "conectado": False, "estado": "no_disponible"}
+                if not sesiones.auto_cli_permitida(sid, id):
+                    return {"id": id, "conectado": False, "estado": "desvinculada"}
+                # Each adapter restricts this path to official native auth
+                # checks: never opens login, never submits a model prompt.
+                resultado = await asyncio.wait_for(p.reutilizar_nativa(sid), timeout=55)
+                return {"id": id, "conectado": bool(resultado.get("conectado")),
+                        "estado": resultado.get("estado", "conectado" if resultado.get("conectado") else "no_disponible")}
+            except Exception:
+                # One unavailable adapter must never suppress another provider.
+                return {"id": id, "conectado": False, "estado": "no_verificado"}
+    return await asyncio.gather(*(preparar(id) for id in _NATIVAS))
+
+
 @router.get("", summary="Listar proveedores de conexión")
 async def listar(request: Request, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
-    sid = _sid(x_sesion)
+    # Establish the local identity before resolving the session, even when
+    # this is the first request after launching the backend directly.
+    local = False
+    try:
+        _local(request)
+        local = True
+    except HTTPException:
+        pass
+    sid = _sid(x_sesion, request)
     # No bloquear la UI: comprobaciones en paralelo y con tope corto
     async def _consultar_item(id, info):
         p = CLIS.get(id)
         # All CLI integrations obey the same local boundary.
-        local = False
-        try:
-            _local(request)
-            local = True
-        except HTTPException:
-            pass
         ejecutable = bool(local and p and p.disponible())
         instalado = bool(local and (detectar_cli(id) or ejecutable))
         compatible = bool(local and p and p.compatible_local())
@@ -61,6 +96,14 @@ async def listar(request: Request, x_sesion: str | None = Header(default=None, a
                 conectado = await asyncio.wait_for(p.conectado(sid), timeout=15)
             except Exception:
                 raise RuntimeError("CLI sin verificar") from None
+        # PATH only proves the executable exists. Probe the native account
+        # separately, without linking it or starting provider authorization.
+        sesion_nativa = False
+        if disponible and id in _NATIVAS and not conectado and hasattr(p, "sesion_nativa"):
+            try:
+                sesion_nativa = bool(await asyncio.wait_for(p.sesion_nativa(sid), timeout=15))
+            except Exception:
+                pass
         bloqueo_ejecucion = await asyncio.wait_for(p.bloqueo_ejecucion(sid), timeout=15) if conectado else None
         return {
             "id": id, **info,
@@ -72,6 +115,7 @@ async def listar(request: Request, x_sesion: str | None = Header(default=None, a
             "proximamente": p is None,
             "login_publico": disponible and getattr(p, "LOGIN_PUBLICO", True),
             "cuenta_compartida": bool(disponible and p.cuenta_compartida(sid)),
+            "sesion_nativa": sesion_nativa,
         }
 
     async def _item(id, info):
@@ -85,13 +129,28 @@ async def listar(request: Request, x_sesion: str | None = Header(default=None, a
 
 
 @router.post("/{proveedor}/iniciar", summary="Iniciar login de la CLI")
-async def iniciar(proveedor: str, request: Request, x_sesion: str | None = Header(default=None, alias="X-Sesion"), dispositivo: bool = False):
-    sid = _sid(x_sesion)
+async def iniciar(proveedor: str, request: Request, x_sesion: str | None = Header(default=None, alias="X-Sesion"), dispositivo: bool = False, solo_nativa: bool = False):
+    sid = _sid(x_sesion, request)
     p = _prov(proveedor, request)
     try:
         if dispositivo and proveedor != "codex":
             raise HTTPException(400, "Este método de autorización no está habilitado para la CLI.")
-        return await p.iniciar(sid, dispositivo=dispositivo) if proveedor == "codex" else await p.iniciar(sid)
+        if solo_nativa and (proveedor not in _NATIVAS or dispositivo or not hasattr(p, "sesion_nativa")):
+            raise HTTPException(400, "Reutilizar la cuenta local no está disponible para esta CLI.")
+        async def conectar():
+            if solo_nativa:
+                return await p.iniciar(sid, solo_nativa=True) if proveedor == "codex" else await p.iniciar(sid, solo_existente=True)
+            return await p.iniciar(sid, dispositivo=dispositivo) if proveedor == "codex" else await p.iniciar(sid)
+        if proveedor in _NATIVAS:
+            async with _AUTO_LOCKS[proveedor]:
+                r = await conectar()
+                # An explicit click enables automatic reuse again, even when
+                # the provider needs its official login first.
+                sesiones.permitir_auto_cli(sid, proveedor, True)
+                return r
+        return await conectar()
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
     except RuntimeError as exc:
         status = 429 if "demasiadas" in str(exc) else 502
         raise HTTPException(status, str(exc)) from exc
@@ -99,7 +158,7 @@ async def iniciar(proveedor: str, request: Request, x_sesion: str | None = Heade
 
 @router.post("/{proveedor}/codigo", summary="Pegar código de autorización")
 async def codigo(proveedor: str, body: CodigoBody, request: Request, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
-    sid = _sid(x_sesion)
+    sid = _sid(x_sesion, request)
     p = _prov(proveedor, request)
     try:
         await p.enviar_codigo(sid, body.codigo)
@@ -110,7 +169,7 @@ async def codigo(proveedor: str, body: CodigoBody, request: Request, x_sesion: s
 
 @router.get("/{proveedor}/estado", summary="Estado de la conexión")
 async def estado(proveedor: str, request: Request, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
-    sid = _sid(x_sesion)
+    sid = _sid(x_sesion, request)
     p = _prov(proveedor, request)
     try:
         ok = await asyncio.wait_for(p.conectado(sid), timeout=15.0)
@@ -128,7 +187,7 @@ async def estado(proveedor: str, request: Request, x_sesion: str | None = Header
 @router.get("/versiones-cli", summary="Versiones estables y locales de las CLI")
 async def versiones_cli(request: Request, response: Response, x_sesion: str | None = Header(default=None, alias="X-Sesion"), forzar: bool = False):
     _local(request)
-    _sid(x_sesion)
+    _sid(x_sesion, request)
     from .ia.proveedores import versiones_cli as versiones
     response.headers["Cache-Control"] = "no-store"
     return await asyncio.wait_for(versiones.consultar_catalogo(forzar),60)
@@ -137,7 +196,7 @@ async def versiones_cli(request: Request, response: Response, x_sesion: str | No
 @router.get("/modelos-locales-cli/{proveedor}", summary="Modelos reportados por la CLI instalada")
 async def modelos_locales_cli(proveedor: str, request: Request, response: Response, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
     _local(request)
-    _sid(x_sesion)
+    _sid(x_sesion, request)
     if proveedor not in CATALOGO_CLI:raise HTTPException(404,"CLI desconocida")
     from .ia.proveedores.modelos_locales_cli import consultar
     response.headers["Cache-Control"]="no-store"
@@ -147,10 +206,24 @@ async def modelos_locales_cli(proveedor: str, request: Request, response: Respon
 @router.get("/llm-locales", summary="Detectar Ollama y LM Studio en este PC")
 async def listar_llm_locales(request: Request, response: Response, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
     _local(request)
-    _sid(x_sesion)
+    _sid(x_sesion, request)
     from .ia import llm_locales
     response.headers["Cache-Control"] = "no-store"
     return await llm_locales.listar()
+
+
+@router.post("/llm-locales/{motor}/activar", summary="Activar un motor local ya instalado")
+async def activar_llm_local(motor: str, request: Request, response: Response, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
+    _local(request)
+    _sid(x_sesion, request)
+    from .ia import llm_locales
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await llm_locales.activar(motor)
+    except KeyError:
+        raise HTTPException(404, "Motor local desconocido.") from None
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from None
 
 
 class ProbarConexionBody(BaseModel):
@@ -162,7 +235,7 @@ async def probar_conexion(proveedor: str, body: ProbarConexionBody, request: Req
     # Explicit request only: this operation can consume provider quota.
     # Never run it on catalogue refresh, auto-login or page load.
     _local(request)
-    sid = _sid(x_sesion)
+    sid = _sid(x_sesion, request)
     from . import ia
     from .ia import diagnostico
     conexion = {"proveedor": proveedor, "sesion": sid, "modelo": body.modelo}
@@ -209,7 +282,7 @@ async def probar_conexion(proveedor: str, body: ProbarConexionBody, request: Req
 @router.get("/{proveedor}/modelos", summary="Catálogo oficial de modelos de una conexión")
 async def modelos(proveedor: str, request: Request, response: Response, x_sesion: str | None = Header(default=None, alias="X-Sesion"), forzar: bool = True):
     _local(request)
-    sid = _sid(x_sesion)
+    sid = _sid(x_sesion, request)
     if proveedor.startswith("api-"):
         if proveedor[4:] not in claves.PROVEEDORES:
             raise HTTPException(404, "Proveedor no disponible.")
@@ -230,7 +303,7 @@ async def modelos(proveedor: str, request: Request, response: Response, x_sesion
 @router.get("/api-key/{proveedor}/metadatos", summary="Metadatos públicos complementarios de modelos autorizados")
 async def metadatos(proveedor: str, request: Request, response: Response, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
     _local(request)
-    sid = _sid(x_sesion)
+    sid = _sid(x_sesion, request)
     if proveedor not in claves.PROVEEDORES:
         raise HTTPException(404, "Proveedor no disponible.")
     from .ia import modelos_disponibles, metadatos_modelos
@@ -259,7 +332,7 @@ async def metadatos(proveedor: str, request: Request, response: Response, x_sesi
 @router.get("/{proveedor}/identidad", summary="Identidad de la conexión CLI local")
 async def identidad(proveedor: str, request: Request, response: Response, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
     _local(request)
-    sid = _sid(x_sesion)
+    sid = _sid(x_sesion, request)
     if proveedor not in CATALOGO_CLI:
         raise HTTPException(404, "Proveedor no disponible")
     from .ia.proveedores import identidad as ficha
@@ -272,22 +345,31 @@ async def identidad(proveedor: str, request: Request, response: Response, x_sesi
 
 @router.delete("/{proveedor}", summary="Desconectar y borrar HOME de la sesión")
 async def borrar(proveedor: str, request: Request, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
-    sid = _sid(x_sesion)
+    sid = _sid(x_sesion, request)
     p = _prov(proveedor, request)
-    await p.desconectar(sid)
+    if proveedor in _NATIVAS:
+        async with _AUTO_LOCKS[proveedor]:
+            sesiones.permitir_auto_cli(sid, proveedor, False)
+            await p.desconectar(sid)
+    else:
+        await p.desconectar(sid)
     return {"ok": True}
 
 
 def _local(request: Request):
     origin = request.headers.get("origin")
     origenes = {f"http://{host}:{port}" for host in ("localhost", "127.0.0.1", "[::1]") for port in (5173, 8000)}
-    if (not claves.habilitado() or not request.client or request.client.host not in ("127.0.0.1", "::1")
+    # El modo del proceso queda fijado al arrancar; las peticiones nunca lo
+    # activan ni cambian de almacén. El acceso local exige además loopback.
+    if (not request.client or request.client.host not in ("127.0.0.1", "::1")
             or request.url.hostname not in ("localhost", "127.0.0.1", "::1")
             or (origin is not None and origin not in origenes
                 # Electron binds an ephemeral loopback port. Its exact HTTP
                 # origin is allowed, but arbitrary loopback origins are not.
                 and not (request.url.scheme == "http" and origin == f"http://{request.url.netloc}"))):
         raise HTTPException(403, "Las claves personales solo están disponibles en OpenMeld local.")
+    if os.getenv("OPENFORGE_LOCAL") != "1":
+        raise HTTPException(403, "OpenMeld no se inició en modo local. Usa el lanzador de desarrollo o de escritorio.")
 
 class ClaveBody(BaseModel):
     clave: SecretStr
@@ -297,7 +379,7 @@ class ClaveBody(BaseModel):
 @router.get("/api-key")
 async def listar_claves(request: Request, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
     _local(request)
-    sid = _sid(x_sesion)
+    sid = _sid(x_sesion, request)
     filas = []
     for p, info in claves.PROVEEDORES.items():
         try:
@@ -316,7 +398,7 @@ class ConsultaModelosBody(BaseModel):
 @router.post("/api-key/{proveedor}/modelos", summary="Consultar modelos antes de guardar una clave")
 async def modelos_clave(proveedor: str, body: ConsultaModelosBody, request: Request, response: Response, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
     _local(request)
-    _sid(x_sesion)
+    _sid(x_sesion, request)
     if proveedor not in claves.PROVEEDORES:
         raise HTTPException(404, "Proveedor no disponible")
     clave = body.clave.get_secret_value().strip()
@@ -333,7 +415,7 @@ async def modelos_clave(proveedor: str, body: ConsultaModelosBody, request: Requ
 @router.post("/api-key/{proveedor}")
 async def conectar_clave(proveedor: str, body: ClaveBody, request: Request, x_sesion: str | None = Header(default=None, alias="X-Sesion")):
     _local(request)
-    sid = _sid(x_sesion)
+    sid = _sid(x_sesion, request)
     if proveedor not in claves.PROVEEDORES:
         raise HTTPException(404, "Proveedor no disponible")
     if proveedor == "gemini" and "/" in body.modelo:
@@ -356,7 +438,7 @@ async def borrar_clave(proveedor: str, request: Request, x_sesion: str | None = 
     _local(request)
     if proveedor not in claves.PROVEEDORES:
         raise HTTPException(404, "Proveedor no disponible")
-    claves.borrar(_sid(x_sesion), proveedor)
+    claves.borrar(_sid(x_sesion, request), proveedor)
     return {"ok": True}
 
 async def limpiar_periodico() -> None:

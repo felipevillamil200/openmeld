@@ -9,6 +9,9 @@ with sync_playwright() as pw:
         rows=[{"id":"fixture-delete","descripcion":"Proyecto de prueba","status":"entrevista"},
               {"id":"fixture-active","descripcion":"Proyecto en proceso","status":"trabajando"}]
         state={"calls":0,"fail":True}
+        page.route("**/api/auth/github/me",lambda r:r.fulfill(json={"autenticado":True,"configurada":True,"login":"fixture"}))
+        page.route("**/api/conexiones/**",lambda r:r.fulfill(json=[]))
+        page.route("**/api/conexiones",lambda r:r.fulfill(json=[]))
         page.route("**/api/projects",lambda r:r.fulfill(json=rows))
         def delete(r):
             assert r.request.method=="DELETE" and r.request.headers.get("x-sesion")
@@ -29,14 +32,14 @@ with sync_playwright() as pw:
         assert state["calls"]==0
         expect(action).to_be_focused()
         action.click()
-        dialog.get_by_role("button",name="Eliminar definitivamente").click()
+        dialog.get_by_role("button",name="Enviar a papelera").click()
         expect(dialog.get_by_role("alert")).to_contain_text("Borrado incompleto")
         expect(action).to_have_count(1)
         state["fail"]=False
         dialog.get_by_role("button",name="Eliminar definitivamente").click()
         expect(dialog).to_have_count(0)
         expect(action).to_have_count(0)
-        expect(page.get_by_role("status")).to_contain_text("Proyecto eliminado")
+        expect(page.get_by_text("Proyecto enviado a la papelera. Puedes restaurarlo desde el historial.",exact=True)).to_be_visible()
         expect(page.get_by_role("link",name="Continuar último proyecto Proyecto en proceso")).to_be_visible()
         page.reload();page.get_by_role("button",name="Historial de proyectos").click()
         expect(action).to_have_count(0)

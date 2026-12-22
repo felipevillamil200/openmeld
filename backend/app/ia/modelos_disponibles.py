@@ -174,6 +174,11 @@ async def consultar(sid, conexion, forzar=True, revision_esperada=None):
         return copy.deepcopy(await asyncio.shield(tarea))
     from .proveedores.catalogo_cli import huella_binario
     firma=huella_binario(conexion)
+    k_cli=(sid,conexion,revision_esperada,firma)
+    if not forzar and revision_esperada is not None:
+        cached_cli=_CACHE.get(k_cli)
+        if cached_cli and cached_cli[0]>time.monotonic() and cached_cli[1].get("estado")=="listado":
+            return copy.deepcopy(cached_cli[1])
     p=CLIS.get(conexion)
     if not p or not await p.conectado(sid): raise PermissionError("Conecta primero la CLI.")
     # No reusable CLI cache until the adapter can pin the exact account/workspace.
@@ -223,10 +228,18 @@ async def consultar(sid, conexion, forzar=True, revision_esperada=None):
             raise ValueError("No se pudo reconfirmar la identidad CLI.")
         if rev_post!=revision or huella_binario(conexion)!=firma:
             raise PermissionError("La autorización CLI cambió durante la consulta.")
-        return _snapshot(filas,actual,"CLI oficial","listado","no_informado",recomendado=recomendado)
+        snap=_snapshot(filas,actual,"CLI oficial","listado","no_informado",recomendado=recomendado)
+        if revision_esperada is not None and rev_post==revision_esperada:
+            if len(_CACHE)>=MAX_CACHE and k_cli not in _CACHE:
+                _CACHE.pop(next(iter(_CACHE)),None)
+            _CACHE[k_cli]=(time.monotonic()+1800,copy.deepcopy(snap))
+        return snap
     except PermissionError:
         raise
     except Exception:
+        prev_cli=_CACHE.get(k_cli)
+        if prev_cli and prev_cli[1].get("estado")=="listado":
+            return copy.deepcopy(prev_cli[1])
         return _snapshot([],None,"CLI oficial","no_disponible","no_informado",error="consulta_fallida")
 
 async def validar(sid, conexion, modelo, forzar=True, revision_esperada=None):

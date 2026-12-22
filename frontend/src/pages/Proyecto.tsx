@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, ArrowUp, BadgeCheck, Check, ChevronDown, Hand, LoaderCircle, MessageCircle, Paintbrush, Scale, Search, ShieldCheck, Sparkles, Workflow, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUp, BadgeCheck, Check, ChevronDown, Copy, Download, Hand, LoaderCircle, MessageCircle, Paintbrush, RotateCw, Scale, Search, ShieldCheck, Sparkles, Workflow, type LucideIcon } from "lucide-react";
 import OrquestacionProyecto from "@/components/OrquestacionProyecto";
 import InformeEjecucion from "@/components/InformeEjecucion";
 import { OpenMeldMark } from "@/components/OpenMeldMark";
+import { GitHubSessionBadge, GitHubStarLink } from "@/components/SiteChrome";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Message, MessageContent } from "@/components/ui/message";
 import { Input } from "@/components/ui/input";
@@ -240,7 +241,16 @@ export default function Proyecto() {
     return () => { document.title = anterior; };
   }, [nombre]);
 
-  const seguir = () => { if (proyecto) setProyecto({ ...proyecto, status: "trabajando" }); setRonda((r) => r + 1); };
+  const seguir = () => {
+    setRonda((r) => r + 1);
+    void api.proyecto(id).then(p => {
+      setProyecto(p);
+      setCarga(null);
+      if (!streamActivo.current || p.status !== "trabajando") setEventos(p.events);
+    }).catch(() => {
+      // El polling y el stream siguen siendo la vía de recuperación.
+    });
+  };
   const error = [...eventos].reverse().find((e) => e.estado === "error");
   const status = proyecto?.status ?? (errorCarga ? "error" : "trabajando");
   useEffect(()=>{
@@ -284,11 +294,31 @@ export default function Proyecto() {
   const [reintentando,setReintentando]=useState(false);
   const [errorProteccion,setErrorProteccion]=useState("");
   const [panelSeleccion,setPanelSeleccion]=useState<HTMLDivElement|null>(null);
+  const [panelOrqRepos,setPanelOrqRepos]=useState<HTMLDivElement|null>(null);
   const [operandoEleccion,setOperandoEleccion]=useState(false);
+  const [cancelandoOrquestacion,setCancelandoOrquestacion]=useState(false);
+  const [errorOrquestacion,setErrorOrquestacion]=useState("");
+  async function cancelarOrquestacion(){
+    if(cancelandoOrquestacion)return;
+    setCancelandoOrquestacion(true);setErrorOrquestacion("");
+    try{
+      await api.cancelarOrquestacion(id);
+      setProyecto(p=>p?{...p,status:"esperando_aprobacion",etapa_orquestacion:undefined,plan_integracion:null,error_plan:null}:p);
+      setRonda(r=>r+1);
+    }catch(e){setErrorOrquestacion((e as Error).message);}
+    finally{setCancelandoOrquestacion(false);}
+  }
   async function reintentar(){
     if(reintentando)return;
     setReintentando(true);setErrorProteccion("");
     try{await api.reintentarProteccion(id);seguir();}
+    catch(e){setErrorProteccion((e as Error).message);}
+    finally{setReintentando(false);}
+  }
+  async function completarPendientes(etapa:"calificar"|"verificar"){
+    if(reintentando)return;
+    setReintentando(true);setErrorProteccion("");
+    try{await (etapa==="calificar"?api.calificarPendientes(id):api.verificarPendientes(id));seguir();}
     catch(e){setErrorProteccion((e as Error).message);}
     finally{setReintentando(false);}
   }
@@ -315,6 +345,8 @@ export default function Proyecto() {
             <Link to="/" className="om-wordmark"><OpenMeldMark size={20}/>OpenMeld</Link>
             <Link to="/documentacion" target="_blank" rel="noreferrer" className="text-xs text-muted-foreground underline-offset-4 hover:underline" title="Abrir la documentación en otra pestaña">Documentación</Link>
           </div>
+          <GitHubStarLink />
+          <GitHubSessionBadge />
           <p className="om-top-meta">
             {nombre ?? "Tu proyecto"}
             {ia ? ` · ${ia}` : ""}
@@ -366,12 +398,20 @@ export default function Proyecto() {
                     <p>{contraste.motivo}</p>
                     {contraste.estado==="historica"&&<p>Este dictamen pertenece al informe anterior. No se repiti\u00f3 la llamada de IA y no constituye una aprobaci\u00f3n de la revisi\u00f3n actual.</p>}
                     {!!contraste.fuentes.length&&<p>{contraste.fuentes.join(" · ")}</p>}
-                  </details>:proyecto.proteccion_reintento&&<div className="om-contraste-accion">
-                    <button type="button" className={buttonVariants({variant:"outline"})} disabled={reintentando||operandoEleccion||(revisionEvidencias?.estado!=="interrumpida"&&proyecto.uso.agotado)} onClick={()=>void reintentar()}>
-                      {revisionEvidencias?.estado==="interrumpida"?<><ShieldCheck size={16} aria-hidden="true"/>{reintentando?"Retomando…":"Retomar revisión técnica"}</>:<><Sparkles size={16} aria-hidden="true"/>{reintentando?"Validando…":"Validar informe con IA"}</>}
+                  </details>:proyecto.proteccion_reintento&&(revisionEvidencias?.estado==="interrumpida"?<div className="om-contraste-accion">
+                    <button type="button" className={buttonVariants({variant:"outline"})} disabled={reintentando||operandoEleccion} onClick={()=>void reintentar()}>
+                      <ShieldCheck size={16} aria-hidden="true"/>{reintentando?"Retomando…":"Retomar revisión técnica"}
                     </button>
-                    <p>{revisionEvidencias?.estado==="interrumpida"?"Continúa desde los controles ya guardados sin consumir tokens de IA.":proyecto.uso.agotado?"Ajusta el presupuesto de IA para validar.":"Opcional. La IA comprueba el informe una sola vez e indica qué corregir. Consume tokens."}</p>
-                  </div>}
+                    <p>Continúa desde los controles ya guardados sin consumir tokens de IA.</p>
+                  </div>:<details className="om-opciones-ia">
+                    <summary>Validación opcional con IA</summary>
+                    <div className="om-contraste-accion">
+                      <button type="button" className={buttonVariants({variant:"outline"})} disabled={reintentando||operandoEleccion||proyecto.uso.agotado} onClick={()=>void reintentar()}>
+                        <Sparkles size={16} aria-hidden="true"/>{reintentando?"Validando…":"Validar informe con IA"}
+                      </button>
+                      <p>{proyecto.uso.agotado?"Ajusta el presupuesto de IA para validar.":"Comprueba el informe una sola vez e indica qué corregir. Consume tokens."}</p>
+                    </div>
+                  </details>)}
                   {informeRevision&&<details>
                     <summary>Informe del Verificador</summary>
                     <strong>{informeRevision.veredicto}</strong>
@@ -394,11 +434,17 @@ export default function Proyecto() {
             {proyecto?.status === "orquestacion" && <>
               {!proyecto.plan_integracion?.aprobado && !!proyecto.plan_integracion?.bloqueos.length && proyecto.requisitos_confirmados && <button type="button" className="om-btn-suave mb-3" disabled={reintentando||proyecto.uso.agotado} onClick={()=>void alternativas()}>Buscar alternativas</button>}
               {errorProteccion&&<p role="alert" className="om-error">{errorProteccion}</p>}
-              <OrquestacionProyecto proyecto={proyecto} alCambiar={seguir}/>
+              <OrquestacionProyecto proyecto={proyecto} alCambiar={seguir} panel={panelOrqRepos}/>
             </>}
 
             {proyecto?.status === "listo" && <Entrega proyecto={proyecto} />}
             {status === "trabajando" && proyecto?.etapa_orquestacion!=="recomendacion" && <>{PASOS[activo]?.id==="proteger"?<ProteccionPanel resumen={proteccion}/>:<EscenaTrabajo paso={activo} proyecto={proyecto} />}{proyecto?.etapa_orquestacion==="construccion" && <ControlConstruccion proyecto={proyecto} alCambiar={seguir}/>}</>}
+            {status==="trabajando" && proyecto?.etapa_orquestacion==="plan" && <div className="om-acciones">
+              <button type="button" className="om-btn-suave" disabled={cancelandoOrquestacion} onClick={()=>void cancelarOrquestacion()}>
+                {cancelandoOrquestacion?"Cancelando planificación…":"Cancelar y cambiar selección"}
+              </button>
+              {errorOrquestacion&&<p role="alert" className="om-error">{errorOrquestacion}</p>}
+            </div>}
             {proyecto && (status==="pausado" || status==="error" && proyecto.plan_integracion?.aprobado) && <ControlConstruccion proyecto={proyecto} alCambiar={seguir}/>}
             {proyecto?.plan_integracion?.esquema===2 && (status==="error" || status==="listo" && proyecto.resultado_funcional==="revision") && <RevisarPlan proyecto={proyecto} alCambiar={seguir}/> }
             {status==="error" && proyecto?.proteccion_reintento && proyecto.etapa_orquestacion==="proteccion" && <>
@@ -409,7 +455,7 @@ export default function Proyecto() {
             {status === "error" && (proyecto?.puede_retomar_entrevista ? <RetomarEntrevista proyecto={proyecto} alResponder={seguir}/> : <p className="om-error" role="alert">{error?.mensaje || proyecto?.error || "Algo se detuvo."}</p>)}
             {proyecto?.etapa_orquestacion==="investigacion" && <>
               {status==="trabajando"&&<button type="button" className="om-btn-suave" disabled={operandoInvestigacion||proyecto.investigacion_detener} onClick={()=>void operarInvestigacion(false)}>{proyecto.investigacion_detener?"Detención solicitada…":"Detener investigación"}</button>}
-              {status==="error"&&proyecto.investigacion_reintento&&<button type="button" className="om-btn-suave" disabled={operandoInvestigacion||proyecto.uso.agotado} onClick={()=>void operarInvestigacion(true)}>Retomar investigación</button>}
+              {!mostrarCobertura&&status==="error"&&proyecto.investigacion_reintento&&<button type="button" className="om-btn-suave" disabled={operandoInvestigacion||proyecto.uso.agotado} onClick={()=>void operarInvestigacion(true)}>Retomar investigación</button>}
               {errorInvestigacion&&<p role="alert" className="om-error">{errorInvestigacion}</p>}
             </>}
             {proyecto && (status==="error"||status==="pausado"||status==="esperando_aprobacion"||status==="orquestacion"||(status==="trabajando"&&proyecto.requisitos_confirmados))&&<InformeEjecucion id={proyecto.id} parcial/>}
@@ -417,12 +463,14 @@ export default function Proyecto() {
 
           <aside className="om-r-voz" aria-live="polite">
             {status==="esperando_aprobacion"&&<div ref={setPanelSeleccion} className="om-destino-seleccion"/>}
+            {status==="orquestacion"&&<div ref={setPanelOrqRepos} className="om-destino-orq-repos"/>}
             {status!=="esperando_aprobacion"&&<div className="om-r-quien">
               <Avatar paso={voz.paso} />
               <div><strong>{voz.paso.quien}</strong><span>{voz.paso.etiqueta}</span></div>
             </div>}
-            {mostrarCobertura && <CoberturaCatalogo eventos={eventos} proyecto={proyecto} resumen={proteccion} cierreEtapasEliges={cierreEtapasEliges} revisionEvidencias={revisionEvidencias}/>}
+            {mostrarCobertura && <CoberturaCatalogo eventos={eventos} proyecto={proyecto} resumen={proteccion} cierreEtapasEliges={cierreEtapasEliges} revisionEvidencias={revisionEvidencias} onReintentarInvestigacion={()=>void operarInvestigacion(true)} onCompletar={completarPendientes} reintentando={reintentando||operandoInvestigacion||operandoEleccion} errorReintento={errorProteccion||errorInvestigacion}/>}
             {status!=="esperando_aprobacion"&&<Escribe texto={voz.texto} />}
+            {status === "error" && <AyudaErrorIA proyecto={proyecto} paso={voz.paso} mensaje={error?.mensaje || proyecto?.error || ""} /> }
             {!mostrarCobertura && cifras(eventos, proyecto).some((c) => c.valor !== null) && <div className="om-r-cifras">
               {cifras(eventos, proyecto).map((c) => (
                 <div key={c.texto} className="om-r-cifra">
@@ -520,6 +568,32 @@ function Escribe({ texto }: { texto: string }) {
     return () => clearInterval(t);
   }, [texto]);
   return <p className="om-r-burbuja">{texto.slice(0, n)}{n < texto.length && <i className="om-r-cursor" aria-hidden="true" />}</p>;
+}
+
+function AyudaErrorIA({ proyecto, paso, mensaje }: { proyecto: P | null; paso: Paso; mensaje: string }) {
+  if (!proyecto) return null;
+  const motor = nombreIa(proyecto.proveedor_ia) ?? "motor de IA seleccionado";
+  const limiteGitHub = /github ha limitado las consultas|cuota de github/i.test(mensaje);
+  return (
+    <section className="om-ai-error-help" aria-label="Ayuda para cambiar de motor de IA">
+      <div className="om-ai-error-icon"><Sparkles aria-hidden="true" /></div>
+      <div className="om-ai-error-copy">
+        <span className="om-ai-error-stage">Etapa: {paso.etiqueta}</span>
+        <strong>{limiteGitHub ? "GitHub limitó temporalmente las consultas" : "El motor de IA no pudo completar esta etapa"}</strong>
+        <p>
+          {limiteGitHub ? <>El motor <b>{motor}</b> sí está activo. GitHub alcanzó su cuota de consultas durante la investigación; tu idea y tu proyecto no tienen ningún problema. Espera a que se restablezca y pulsa «Retomar investigación».</> : <>{motor} no consiguió completar «{paso.etiqueta.toLowerCase()}» con esta operación. No es un problema de tu idea ni de tu proyecto; puedes reintentarlo o probar con otro motor.</>}
+        </p>
+        {!limiteGitHub && <Link
+          to="/inicio"
+          state={{ descripcion: proyecto.descripcion, proveedor: proyecto.proveedor_ia, modelo: proyecto.modelo_ia, projectId: proyecto.id }}
+          className="om-ai-error-link"
+        >
+          <ArrowLeft aria-hidden="true" />
+          Volver al inicio y cambiar la IA
+        </Link>}
+      </div>
+    </section>
+  );
 }
 
 /* Los números suben desde el valor anterior. */
@@ -735,7 +809,8 @@ function Entrevista({ proyecto, alResponder }: { proyecto: P; alResponder: () =>
               <MessageContent>
                 <Bubble align="end" variant="muted">
                   <BubbleContent className="w-full min-w-[min(100%,18rem)] p-0">
-                    <Input
+                    <div className="om-answer-field">
+                      <Input
                       id={q.id}
                       className="border-0 bg-transparent shadow-none focus-visible:ring-0"
                       placeholder={q.ejemplo ? `Por ejemplo: ${q.ejemplo}` : "Tu respuesta…"}
@@ -744,6 +819,19 @@ function Entrevista({ proyecto, alResponder }: { proyecto: P; alResponder: () =>
                       onChange={(e) => setResp({ ...resp, [q.id]: e.target.value })}
                       aria-label={q.pregunta}
                     />
+                      {q.ejemplo && (
+                        <button
+                          type="button"
+                          className="om-use-suggestion"
+                          onClick={() => setResp((prev) => ({ ...prev, [q.id]: q.ejemplo ?? "" }))}
+                          title="Usar la sugerencia de la IA"
+                          aria-label="Usar la sugerencia de la IA"
+                        >
+                          <Sparkles aria-hidden="true" />
+                          <span>Usar sugerencia</span>
+                        </button>
+                      )}
+                    </div>
                   </BubbleContent>
                 </Bubble>
               </MessageContent>
@@ -848,7 +936,7 @@ function RevisionActual({eventos,proyecto,resumen}:{eventos:EventoAgente[];proye
 }
 
 const PROTECCION_ESTADOS:Record<string,string>={espera:"En espera",analizando:"Analizando",ok:"Sin hallazgos",sin_hallazgos:"Sin hallazgos",con_avisos:"Con advertencias",aviso:"Con advertencias",pendiente:"Requiere revisión",bloqueado:"Bloqueado por seguridad",no_analizado:"No analizado"};
-function CoberturaCatalogo({eventos,proyecto,resumen,cierreEtapasEliges=false,revisionEvidencias}:{eventos:EventoAgente[];proyecto:P|null;resumen?:ProteccionResumen;cierreEtapasEliges?:boolean;revisionEvidencias?:P["revision_evidencias"]}){
+function CoberturaCatalogo({eventos,proyecto,resumen,cierreEtapasEliges=false,revisionEvidencias,onReintentarInvestigacion,onCompletar,reintentando=false,errorReintento=""}:{eventos:EventoAgente[];proyecto:P|null;resumen?:ProteccionResumen;cierreEtapasEliges?:boolean;revisionEvidencias?:P["revision_evidencias"];onReintentarInvestigacion?:()=>void;onCompletar?:(etapa:"calificar"|"verificar")=>void;reintentando?:boolean;errorReintento?:string}){
   // Los reintentos conservan el historial. Solo cuenta la búsqueda actual.
   const recientes=[...eventos].reverse();
   const fin=recientes.findIndex(e=>e.agente==="Investigador");
@@ -880,39 +968,86 @@ function CoberturaCatalogo({eventos,proyecto,resumen,cierreEtapasEliges=false,re
   const bloqueados=registro?registro.bloqueados:filas.filter(r=>r.estado==="bloqueado").length;
   const procesados=concluyentesRonda+pendientesRonda;
   const actual=filas.find(r=>r.estado==="analizando");
-  function fila(nombre:string,n:number,detalle:string){
+  function fila(nombre:string,n:number,detalle:string,accion?:React.ReactNode){
     // El cierre del proceso y la cobertura son métricas distintas: nunca inflar la barra.
     const etapaCerrada=revalidacionTecnicaFinalizada;
-    const pct=total ? Math.min(100,Math.round(100*n/total)) : 0;
-    const estadoEtapa=etapaCerrada?"COMPLETADA · ":"";
+    const pct=total ? Math.min(n<total?99:100,Math.round(100*n/total)) : 0;
+    const estadoEtapa=etapaCerrada?(pct===100?"COMPLETADA · ":"PARCIAL · "):"";
     return <div className="om-r-progreso-wrap">
       <div className="om-cobertura-titulo"><strong>{nombre}</strong><span>{`${estadoEtapa}${n} de ${total} \u00b7 ${pct}%`}</span></div>
       <div className="om-r-progreso-barra" data-pendiente={nombre.startsWith("Verificaci")&&pendientes>0} role="progressbar" aria-label={nombre} aria-valuenow={pct} aria-valuetext={`${estadoEtapa}${n} de ${total} \u00b7 ${detalle}`}>
         <span style={{width:`${pct}%`}}/>
       </div>
       <span className="om-r-progreso-meta">{detalle}</span>
+      {accion}
+    </div>;
+  }
+  const enEleccion=proyecto?.status==="esperando_aprobacion";
+  const faltanCalificar=proyecto?.calificaciones_pendientes?.length??0;
+  const calificacionesNoEjecutables=Math.max(0,total-calificados-faltanCalificar);
+  const faltanVerificar=proyecto?.verificaciones_pendientes??proyecto?.ampliacion_disponible?.verificar??0;
+  // La barra refleja resultados terminales y pendientes reales, incluso los no reintentables.
+  const verificacionTerminal=Math.max(concluyentes,total-pendientes);
+  const pendientesActivos=Math.max(0,total-verificacionTerminal);
+  const pendientesNoEjecutables=Math.max(0,pendientesActivos-faltanVerificar);
+  // La barra y el botón comparten exactamente el mismo contador ejecutable.
+  // Los bloqueos ya son resultados terminales y no deben forzar otra ronda.
+  const retomar=proyecto?.status==="error" && proyecto.investigacion_reintento;
+  const completas=enEleccion && !proyecto?.investigacion_reintento && !buscando && total>0 &&
+    calificados===total && verificacionTerminal===total && !faltanCalificar && faltanVerificar===0;
+  const resultadoUltimo=proyecto?.resultado_ampliacion?.mensaje??"";
+  const verificacionSinAvance=/dos rondas sin avance|no quedan fuentes aptas.*verific/i.test(resultadoUltimo);
+  const avisoUltimo=errorReintento||(/^Quedan |verificaci|interrumpi|no se pudo|revisa la conexi|presupuesto/i.test(resultadoUltimo)?resultadoUltimo:"");
+  function botonReintento(texto:string,ayuda:string,onClick:()=>void,disponible=true){
+    return <div className="om-cobertura-accion">
+      <button type="button" className="om-btn om-cobertura-btn" disabled={reintentando||!disponible} onClick={onClick}>
+        <RotateCw size={15} aria-hidden="true"/>
+        {texto}
+      </button>
+      <span className="om-r-progreso-meta">{ayuda}</span>
     </div>;
   }
   const encontrados=`Proyectos encontrados${intentos==null?"":` · ${intentos} intentos de búsqueda`}`;
   return <section className="om-cobertura" aria-label="Cobertura del catálogo">
-    {buscando || !total ? <div><strong>Investigación · {total} encontrados</strong><div className="om-r-progreso-meta">{encontrados}</div></div> : <>
-      {fila("Investigación",total,encontrados)}
-      {fila("Calificación",calificados,`${total-calificados} sin calificar`)}
-      {fila("Verificación",concluyentes,resumen
-        ? `${concluyentes} ${concluyentes===1?"concluyente":"concluyentes"} \u00b7 ${pendientes} ${pendientes===1?"pendiente":"pendientes"}${bloqueados>0?` \u00b7 ${bloqueados} ${bloqueados===1?"bloqueado":"bloqueados"}`:""}${total>filas.length?` \u00b7 ${total-filas.length} fuera de la revisi\u00f3n`:""}`
-        : proyecto?.status==="trabajando"?"Aún sin resultados":"Sin registro de esta revisión")}
-      {revalidacionTecnicaFinalizada && <p className="om-r-progreso-meta" role="status">Revalidación técnica finalizada{revisionConPendientes?"; quedan pendientes o bloqueos visibles.":"."}</p>}
+    {retomar || buscando || !total ? <div><strong>{"Investigaci\u00f3n"}</strong>
+      <div className="om-r-progreso-meta">{total} encontrados</div>
+      {retomar && onReintentarInvestigacion && botonReintento("Retomar investigaci\u00f3n",
+        proyecto.uso.agotado?"Presupuesto agotado.":"Contin\u00faa la b\u00fasqueda interrumpida.",onReintentarInvestigacion,!proyecto.uso.agotado)}
+    </div> : <>
+      {fila("Investigaci\u00f3n",total,encontrados)}
+      {fila("Calificaci\u00f3n",calificados,`${total-calificados} sin calificar`,
+        enEleccion && onCompletar && faltanCalificar>0 && botonReintento("Reintentar calificaci\u00f3n",
+          proyecto?.uso.agotado?"Presupuesto agotado.":faltanCalificar
+            ? `${faltanCalificar} de ${total-calificados} pendientes Esta acción sí usa el LLM y puede consumir tokens.`
+            : "Revisa los bloqueos, las versiones y la conexi\u00f3n de IA.",
+          ()=>void onCompletar("calificar"),!proyecto?.uso.agotado))}
+      {fila("Verificación",verificacionTerminal,resumen
+        ? `${verificacionTerminal} ${verificacionTerminal===1?"resultado terminal":"resultados terminales"} · ${pendientesActivos} ${pendientesActivos===1?"pendiente":"pendientes"}${bloqueados>0?` · ${bloqueados} ${bloqueados===1?"bloqueado":"bloqueados"}`:""}${total>filas.length?` · ${total-filas.length} fuera de la revisión`:""}`
+        : proyecto?.status==="trabajando"?"Aún sin resultados":"Sin registro de esta revisión",
+        enEleccion && onCompletar && pendientesActivos>0 && !verificacionSinAvance && botonReintento("Reintentar verificaci\u00f3n",
+          faltanVerificar ? `${faltanVerificar} de ${pendientesActivos} pendientes Esta revisión comprueba GitHub y no usa el LLM.`
+            : "Revisa los bloqueos y las versiones de los repositorios.",
+          ()=>void onCompletar("verificar"),faltanVerificar>0))}
+      {pendientesNoEjecutables>0 && <p className="om-r-progreso-meta" role="status">{pendientesNoEjecutables} pendiente no se puede reintentar automáticamente porque está bloqueado o no tiene una versión verificable. La etapa no se marcará como 100 % hasta resolverlo.</p>}
+      {calificacionesNoEjecutables>0 && <p className="om-r-progreso-meta" role="status">{calificacionesNoEjecutables} sin calificar no se puede reintentar porque está bloqueado o no es admisible para reutilización. La calificación disponible ya terminó.</p>}
+      {completas && <div className="om-cobertura-lista" role="status"><BadgeCheck size={20} aria-hidden="true"/>Las 3 etapas se completaron al 100 %.</div>}
+      {!completas && (enEleccion || retomar) && avisoUltimo && <p className="om-cobertura-error" role="alert">
+        {verificacionSinAvance
+          ? <>La verificación terminó sin avance: los repositorios pendientes no devolvieron una versión verificable. Revisa sus diagnósticos o sustitúyelos; el botón se oculta para no repetir la misma revisión.</>
+          : avisoUltimo}
+      </p>}
       {contrasteHistorico && <p className="om-r-progreso-meta">Contraste IA histórico: {contraste?.decision}. No certifica una segunda validación actual.</p>}
       {segundaValidacionIAActual && <p className="om-r-progreso-meta">Segunda validación IA actual completada.</p>}
-      {cierreEtapasEliges && <p className="om-r-progreso-meta" role="status">Investigación, Calificación y Verificación: ejecución técnica completada; los porcentajes y resultados permanecen independientes.</p>}
       {validacionIAFallida && <p className="om-r-progreso-meta" role="alert">Validación IA fallida; la revalidación técnica se muestra por separado.</p>}
       {contraste?.estado==="no_ejecutada" && <p className="om-r-progreso-meta">Segunda validación IA no ejecutada.</p>}
-      {(informe?.cobertura_por_control || proyecto?.dictamen_evidencias?.cobertura_por_control) && <div className="om-r-progreso-meta" aria-label="Cobertura independiente por control">
-        <strong>Cobertura por control</strong>
-        {Object.entries(informe?.cobertura_por_control || proyecto?.dictamen_evidencias?.cobertura_por_control || {}).map(([control,m])=><div key={control}>
-          {control}: {m.vigente} vigentes · {m.pendiente} pendientes · {m.vencido} vencidos · {m.bloqueado} bloqueados · {m.no_ejecutado} no ejecutados
-        </div>)}
-      </div>}
+      {(informe?.cobertura_por_control || proyecto?.dictamen_evidencias?.cobertura_por_control) && <details className="om-cobertura-detalles" aria-label="Cobertura independiente por control">
+        <summary>Ver detalle por control</summary>
+        <div className="om-r-progreso-meta">
+          {Object.entries(informe?.cobertura_por_control || proyecto?.dictamen_evidencias?.cobertura_por_control || {}).map(([control,m])=><div key={control}>
+            {control}: {m.vigente} vigentes · {m.pendiente} pendientes · {m.vencido} vencidos · {m.bloqueado} bloqueados · {m.no_ejecutado} no ejecutados
+          </div>)}
+        </div>
+      </details>}
       {resumen?.estado==="analizando" && <div className="om-r-progreso-meta">
         {procesados} de {filas.length} procesados en esta ronda
         {actual && proyecto?.status==="trabajando" && <div>En análisis · {actual.repo}</div>}
@@ -964,11 +1099,66 @@ function puntosIA(c:Candidato){
   return typeof puntos==="number"&&Number.isInteger(puntos)&&puntos>=0&&puntos<=100?puntos:null;
 }
 
+function promptOrquestadorExterno(proyecto:P, seleccion:string[], destino:string){
+  const fuentes=new Map((proyecto.candidatos??[]).map(c=>[c.repo,c]));
+  const requisitos=proyecto.requisitos??{} as P["requisitos"];
+  const filas=seleccion.map((repo,i)=>{
+    const c=fuentes.get(repo);
+    return [
+      "### "+(i===0?"Base principal":"Componente")+": "+repo,
+      "- Commit: "+(c?.commit??"No fijado; verificar antes de usar"),
+      "- Licencia: "+(c?.licencia??"No indicada"),
+      "- Calificación OpenMeld: "+(puntosIA(c??({} as Candidato))??"pendiente")+"/100",
+      "- Seguridad: "+(c?.seguridad?.estado??"pendiente"),
+    ].join("\n");
+  }).join("\n\n");
+  return "# Prompt de orquestación — "+destino+"\n\n"+
+`Actúa como orquestador de software para construir una aplicación a partir de una idea y de las fuentes autorizadas que aparecen abajo.
+
+## Objetivo del proyecto
+${proyecto.descripcion}
+
+## Requisitos confirmados
+${JSON.stringify(requisitos,null,2)}
+
+## Fuentes autorizadas por el usuario
+${filas}
+
+## Reglas obligatorias
+- Usa únicamente las fuentes listadas; no agregues repositorios nuevos.
+- Conserva las licencias y atribuye cada reutilización.
+- No uses fuentes bloqueadas ni ejecutes código de terceros sin aislarlo y revisarlo.
+- Verifica el commit antes de integrar.
+- Explica qué fuente aporta cada componente y qué código propio será necesario.
+- Si una fuente no es compatible, detente y explica el bloqueo.
+
+## Entregables
+1. Plan de integración por requisito.
+2. Base y componentes seleccionados, con justificación.
+3. Cambios previstos por archivo.
+4. Riesgos, licencias y dependencias.
+5. Estrategia de pruebas y criterios de aceptación.
+6. Preguntas o bloqueos antes de escribir código.
+
+No empieces a modificar archivos hasta presentar el plan y recibir aprobación explícita.
+`;
+}
+
+function descargarTexto(nombre:string,contenido:string){
+  const blob=new Blob([contenido],{type:"text/markdown;charset=utf-8"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");a.href=url;a.download=nombre;document.body.appendChild(a);a.click();a.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
 function Eleccion({ panel, proyecto, alElegir, alAlternativas, buscando, alOcupar }: { panel:HTMLDivElement|null; proyecto: P; alElegir: () => void; alAlternativas:(orientacion:string)=>void; buscando:boolean; alOcupar:(ocupado:boolean)=>void }) {
   const [enviando, setEnviando] = useState("");
   const [error, setError] = useState("");
   const [guardados,setSeleccion]=useState<string[]>(proyecto.seleccion??[]);
   const [listaAbierta,setListaAbierta]=useState(false);
+  const [ruta,setRuta]=useState<"repositorios"|"decidir"|"externo">("repositorios");
+  const [destino,setDestino]=useState("Deska");
+  const [copiado,setCopiado]=useState(false);
   const todos = proyecto.candidatos ?? [];
   const [diagnosticoRepo,setDiagnosticoRepo]=useState<string|null>(null);
   const [tipoInforme,setTipoInforme]=useState<"seguridad"|"tecnica">("seguridad");
@@ -1012,8 +1202,6 @@ function Eleccion({ panel, proyecto, alElegir, alAlternativas, buscando, alOcupa
   const inactivos=guardados.filter(repo=>!seleccion.includes(repo));
   const seleccionValida=seleccion.length>0&&!inactivos.length;
   const recomendados=filas.filter(x=>x.aporte).length;
-  const puedeCalificarPendientes=pendientes.size>0&&Boolean(proyecto.ampliacion_disponible)&&!proyecto.uso.agotado;
-  const puedeCompararIA=!puedeCalificarPendientes&&Boolean(proyecto.puede_generar_recomendacion)&&!proyecto.uso.agotado;
 
   async function guardar(repos:string[]) {
     setEnviando("seleccion");setError("");
@@ -1025,26 +1213,24 @@ function Eleccion({ panel, proyecto, alElegir, alAlternativas, buscando, alOcupa
     catch(e){setError((e as Error).message);}
     finally{setEnviando("");}
   }
-  async function calificarPendientes(){
-    if(ocupado||!pendientes.size)return;
-    setEnviando("calificar");setError("");
+  async function abrirRutaOpenMeld(){
+    if(ocupado||!seleccionValida)return;
+    setEnviando("openmeld");setError("");
     try{
-      await api.calificarPendientes(proyecto.id);
+      await api.abrirOrquestacion(proyecto.id);
       alElegir();
-    }catch(e){setError((e as Error).message);}
-    finally{setEnviando("");}
+    }
+    catch(e){setError((e as Error).message);setEnviando("");}
   }
-  async function compararConIA(){
-    if(ocupado||!proyecto.puede_generar_recomendacion)return;
-    setEnviando("recomendar");setError("");
-    try{
-      await api.recomendar(proyecto.id,true);
-      alElegir();
-    }catch(e){setError((e as Error).message);}
-    finally{setEnviando("");}
+  const promptExterno=promptOrquestadorExterno(proyecto,seleccion,destino);
+  async function copiarPrompt(){
+    await navigator.clipboard.writeText(promptExterno);
+    setCopiado(true);
+    window.setTimeout(()=>setCopiado(false),1800);
   }
   async function continuar(){
     if(ocupado||!seleccionValida)return;
+    setEnviando("continuar");setError("");
     setEnviando("continuar");setError("");
     try{
       await api.abrirOrquestacion(proyecto.id);
@@ -1063,8 +1249,41 @@ function Eleccion({ panel, proyecto, alElegir, alAlternativas, buscando, alOcupa
           {recomendacion?.estado==="error"&&<p>La IA no pudo completar la comparación. Puedes elegir según los diagnósticos disponibles.</p>}
           {recomendacion?.estado==="desactualizada"&&<p>Cambiaron los datos. La recomendación anterior ya no se aplica.</p>}
         </header>
+        {ruta==="decidir" && <section className="om-ruta-eleccion" aria-label="Elige cómo continuar">
+          <h2>¿Quién quieres que organice el proyecto?</h2>
+          <p>Ya elegiste las fuentes. Ahora puedes dejar que OpenMeld prepare el plan o llevar estas instrucciones a otro orquestador.</p>
+          <div className="om-ruta-opciones">
+            <button type="button" className="om-ruta-opcion is-primary" disabled={ocupado} onClick={()=>void abrirRutaOpenMeld()}>
+              <strong>OpenMeld organiza y ensambla</strong>
+              <span>Analiza la selección, prepara el plan y continúa con la integración dentro de OpenMeld.</span>
+              <small>{enviando==="openmeld"?"Abriendo…":"Continuar con OpenMeld"}</small>
+            </button>
+            <button type="button" className="om-ruta-opcion" disabled={ocupado} onClick={()=>setRuta("externo")}>
+              <strong>Usar otro orquestador</strong>
+              <span>Genera un prompt Markdown para Deska, Orca, T3 u otro agente.</span>
+              <small>Copiar o descargar prompt</small>
+            </button>
+          </div>
+          <button type="button" className="om-btn-suave" onClick={()=>setRuta("repositorios")}>Volver a repositorios</button>
+        </section>}
+        {ruta==="externo" && <section className="om-ruta-externa" aria-label="Prompt para otro orquestador">
+          <div className="om-ruta-externa-head">
+            <div><h2>Prompt listo para otro orquestador</h2><p>No se envía automáticamente. Revísalo y cópialo o descárgalo.</p></div>
+            <label>Destino
+              <select value={destino} onChange={e=>setDestino(e.target.value)}>
+                <option>Deska</option><option>Orca</option><option>T3</option><option>Otro orquestador</option>
+              </select>
+            </label>
+          </div>
+          <textarea className="om-prompt-markdown" readOnly value={promptExterno} aria-label="Prompt Markdown generado"/>
+          <div className="om-acciones">
+            <button type="button" className="om-btn-suave" onClick={()=>void copiarPrompt()}><Copy size={15}/>{copiado?"Copiado":"Copiar Markdown"}</button>
+            <button type="button" className="om-ir-plan" onClick={()=>descargarTexto("prompt-orquestacion.md",promptExterno)}><Download size={15}/>Descargar .md</button>
+          </div>
+          <button type="button" className="om-btn-suave" onClick={()=>setRuta("decidir")}>Volver a elegir ruta</button>
+        </section>}
         {panel&&createPortal(
-          <section className="om-seleccion-actual" aria-label="Tu selección" data-abierta={listaAbierta} data-vacia={!seleccion.length&&!error&&!inactivos.length&&!puedeCalificarPendientes&&!puedeCompararIA}>
+          <section className="om-seleccion-actual" aria-label="Tu selección" data-abierta={listaAbierta} data-vacia={!seleccion.length&&!error&&!inactivos.length}>
             <h2>Tu selección ({seleccion.length})</h2>
             <button type="button" className="om-ver-seleccion" aria-expanded={listaAbierta} aria-controls="om-elegidos" onClick={()=>setListaAbierta(!listaAbierta)}>
               Tu selección ({seleccion.length}) <ChevronDown size={18} aria-hidden="true"/>
@@ -1086,21 +1305,9 @@ function Eleccion({ panel, proyecto, alElegir, alAlternativas, buscando, alOcupa
               })}</ul>:<p>Marca los repositorios que quieras llevar a Orquestación.</p>}
             </div>
             {error&&<p role="alert" className="om-error">{error}</p>}
-            {inactivos.length>0?<button className="om-btn-suave" type="button" disabled={ocupado} onClick={()=>void guardar(seleccion)}>Quitar fuentes no disponibles</button>:seleccion.length>0&&<button type="button" className="om-ir-plan" disabled={ocupado||!seleccionValida} onClick={()=>void continuar()}>
+            {inactivos.length>0?<button className="om-btn-suave" type="button" disabled={ocupado} onClick={()=>void guardar(seleccion)}>Quitar fuentes no disponibles</button>:ruta==="repositorios"&&seleccion.length>0&&<button type="button" className="om-ir-plan" disabled={ocupado||!seleccionValida} onClick={()=>void continuar()}>
               {enviando==="continuar"?"Abriendo Orquestación…":"Continuar a Orquestación"} <ArrowRight size={18} aria-hidden="true"/>
             </button>}
-            {puedeCalificarPendientes&&<div className="om-pendientes-ia">
-              <button type="button" className="om-btn-suave" disabled={ocupado} onClick={()=>void calificarPendientes()}>
-                {enviando==="calificar"?"Calificando…":"Calificar "+pendientes.size+(pendientes.size===1?" pendiente":" pendientes")+" con IA"}
-              </button>
-              <p>Opcional. Califica las fuentes verificadas sin nota y puede actualizar la recomendación.</p>
-            </div>}
-            {puedeCompararIA&&<div className="om-pendientes-ia">
-              <button type="button" className="om-btn-suave" disabled={ocupado} onClick={()=>void compararConIA()}>
-                {enviando==="recomendar"?"Comparando…":recomendacion?.estado==="desactualizada"||recomendacion?.estado==="error"?"Volver a comparar con IA":"Comparar repositorios con IA"}
-              </button>
-              <p>Opcional. Usa tokens para proponer una base y complementos con las evidencias actuales.</p>
-            </div>}
           </section>,panel)}
         {todos.length>0&&<ul className="om-r-cartas" aria-label="Repositorios">
           {filas.map(({c,bloqueo,aporte,orden,motivo},indice)=>{

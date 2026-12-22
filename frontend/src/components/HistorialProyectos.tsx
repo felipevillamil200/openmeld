@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, History, Search, RefreshCw, ChevronDown, Trash2 } from "lucide-react";
-import { api, type ProyectoResumen } from "../api";
+import { api, type ProyectoResumen, type ProyectoPapelera } from "../api";
 
 function etiqueta(p: ProyectoResumen) {
   if (p.puede_retomar_entrevista) return "Entrevista por retomar";
@@ -38,6 +38,9 @@ export default function HistorialProyectos() {
   const [eliminando,setEliminando] = useState(false);
   const [errorBorrado,setErrorBorrado] = useState("");
   const [aviso,setAviso] = useState("");
+  const [papelera,setPapelera] = useState<ProyectoPapelera[]>([]);
+  const [mostrandoPapelera,setMostrandoPapelera] = useState(false);
+  const [procesandoPapelera,setProcesandoPapelera] = useState<string|null>(null);
   const version = useRef(0);
   const borrando = useRef(false);
   const dialogo = useRef<HTMLDialogElement>(null);
@@ -62,6 +65,23 @@ export default function HistorialProyectos() {
   useEffect(()=>{
     if(confirmar && dialogo.current && !dialogo.current.open)dialogo.current.showModal();
   },[confirmar]);
+  const cargarPapelera = useCallback(async()=>{
+    try { setPapelera(await api.papelera()); } catch { setPapelera([]); }
+  },[]);
+  useEffect(()=>{ if(mostrandoPapelera) void cargarPapelera(); },[mostrandoPapelera,cargarPapelera]);
+  async function restaurar(id:string){
+    setProcesandoPapelera(id);
+    try { await api.restaurarProyecto(id); setPapelera(prev=>prev.filter(p=>p.id!==id)); await cargar(); setAviso("Proyecto restaurado. Ya aparece de nuevo en tus proyectos."); }
+    catch { setAviso("No pudimos restaurar el proyecto. Intenta de nuevo."); }
+    finally { setProcesandoPapelera(null); }
+  }
+  async function eliminarDefinitivamente(id:string){
+    if(!window.confirm("¿Eliminar este proyecto definitivamente? Esta acción no se puede deshacer."))return;
+    setProcesandoPapelera(id);
+    try { await api.eliminarDefinitivamente(id); setPapelera(prev=>prev.filter(p=>p.id!==id)); setAviso("Proyecto eliminado definitivamente."); }
+    catch { setAviso("No pudimos eliminar definitivamente el proyecto."); }
+    finally { setProcesandoPapelera(null); }
+  }
 
   function cerrar(borrado=false){
     dialogo.current?.close();
@@ -80,7 +100,7 @@ export default function HistorialProyectos() {
       await api.eliminarProyecto(id);
       setProyectos(prev=>(prev??[]).filter(p=>p.id!==id));
       cerrar(true);
-      setAviso("Proyecto eliminado.");
+      setAviso("Proyecto enviado a la papelera. Puedes restaurarlo desde el historial.");
     } catch(e) {
       setErrorBorrado(e instanceof Error ? e.message : "No se completó la eliminación. Intenta de nuevo.");
     } finally {
@@ -104,13 +124,32 @@ export default function HistorialProyectos() {
         </div>
         <ArrowRight className="size-4 shrink-0" aria-hidden="true"/>
       </Link> : <span className="text-sm text-muted-foreground">{cargando ? "Cargando tus proyectos…" : "Tu espacio de trabajo"}</span>}
-      <button ref={toggleRef} type="button" className="om-history-toggle" aria-expanded={abierto} aria-controls="om-history-list"
+      <div className="flex shrink-0 items-center gap-2">
+        <button ref={toggleRef} type="button" className="om-history-toggle" aria-expanded={abierto} aria-controls="om-history-list"
         onClick={()=>setAbierto(v=>!v)}>
         <History className="size-4" aria-hidden="true"/> Historial de proyectos
         <ChevronDown className={`size-3.5 transition-transform ${abierto?"rotate-180":""}`} aria-hidden="true"/>
       </button>
+      <button type="button" className="om-history-toggle" aria-pressed={mostrandoPapelera}
+        onClick={()=>{setAbierto(true);setMostrandoPapelera(v=>!v);}}>
+        <Trash2 className="size-4" aria-hidden="true"/> Papelera{papelera.length ? ` (${papelera.length})` : ""}
+      </button>
+    </div>
     </div>
     {abierto && <div id="om-history-list" className="mt-3 rounded-xl border bg-background p-3 sm:p-4" aria-busy={cargando}>
+      {mostrandoPapelera && <div className="mb-4 rounded-lg border bg-muted/20 p-3" aria-label="Papelera">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Papelera</h2>
+          <span className="text-xs text-muted-foreground">Puedes restaurar tus proyectos.</span>
+        </div>
+        {papelera.length===0 ? <p className="mt-3 text-sm text-muted-foreground">La papelera está vacía.</p> : <ul className="mt-2 divide-y">
+          {papelera.map(p=><li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
+            <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{titulo(p)}</p><p className="mt-1 text-xs text-muted-foreground">Eliminado{p.eliminado_en ? " · "+fecha(p.eliminado_en) : ""}</p></div>
+            <button type="button" className="om-history-toggle" disabled={procesandoPapelera===p.id} onClick={()=>void restaurar(p.id)}>{procesandoPapelera===p.id ? "Procesando…" : "Restaurar"}</button>
+            <button type="button" className="om-history-delete" disabled={procesandoPapelera===p.id} onClick={()=>void eliminarDefinitivamente(p.id)}>Eliminar definitivamente</button>
+          </li>)}
+        </ul>}
+      </div>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">Mis proyectos{proyectos ? ` (${proyectos.length})` : ""}</h2>
         <button type="button" className="om-history-refresh" onClick={()=>void cargar()} disabled={cargando}>
@@ -154,11 +193,11 @@ export default function HistorialProyectos() {
       onCancel={e=>{e.preventDefault();if(!eliminando)cerrar();}}>
       <h2 id="om-delete-title" className="text-lg font-semibold">¿Eliminar este proyecto?</h2>
       <p className="mt-2 break-words text-sm font-medium">{titulo(confirmar)}</p>
-      <p id="om-delete-desc" className="mt-2 text-sm text-muted-foreground">Se borrarán la conversación, los archivos de trabajo y las entregas guardadas en OpenMeld. No se puede deshacer. Las copias que hayas descargado o publicado fuera de OpenMeld no se eliminarán.</p>
+      <p id="om-delete-desc" className="mt-2 text-sm text-muted-foreground">El proyecto se moverá a la papelera. Podrás restaurarlo después desde el historial; no se borrará definitivamente todavía. Las copias que hayas descargado o publicado fuera de OpenMeld no se eliminarán.</p>
       {errorBorrado && <p role="alert" className="mt-3 text-sm text-destructive">{errorBorrado}</p>}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <button type="button" autoFocus className="om-history-toggle" disabled={eliminando} onClick={()=>cerrar()}>Cancelar</button>
-        <button type="button" className="om-history-confirm" disabled={eliminando} onClick={()=>void eliminar()}>{eliminando?"Eliminando…":"Eliminar definitivamente"}</button>
+        <button type="button" className="om-history-confirm" disabled={eliminando} onClick={()=>void eliminar()}>{eliminando?"Moviendo…":"Enviar a papelera"}</button>
       </div>
     </dialog>}
   </section>;

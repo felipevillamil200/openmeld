@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Menu } from "lucide-react";
+import { ArrowRight, ArrowUpRight, LogOut, Menu, Star } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import { API } from "@/api";
 import { OpenMeldMark } from "@/components/OpenMeldMark";
 import "../pages/Landing.css";
 import "./SiteChrome.css";
@@ -27,8 +28,78 @@ export function StartLink({ texto = "Comenzar", secundario = false }: { texto?: 
   );
 }
 
+export function GitHubStarLink() {
+  return (
+    <a className="om-github-star" href={GITHUB} target="_blank" rel="noreferrer" title="Abrir OpenMeld en GitHub">
+      <Star aria-hidden="true" />
+      <span>Apóyanos con una estrella</span>
+    </a>
+  );
+}
+
+export function GitHubSessionBadge() {
+  const [githubUser, setGithubUser] = useState<{login?: string; avatar_url?: string} | null>(null);
+  const [cerrandoSesion, setCerrandoSesion] = useState(false);
+  const [errorSesion, setErrorSesion] = useState("");
+
+  useEffect(() => {
+    let vigente = true;
+    let revision = 0;
+    let reintento: number | undefined;
+    const cargar = () => {
+      window.clearTimeout(reintento);
+      const turno = ++revision;
+      fetch(`${API}/api/auth/github/me`, { credentials: "include", cache: "no-store" })
+        .then((r) => {
+          if (!r.ok) throw new Error("No se pudo comprobar la sesión");
+          return r.json();
+        })
+        .then((data) => { if (vigente && turno === revision) setGithubUser(data?.autenticado ? data : null); })
+        .catch(() => { if (vigente && turno === revision) reintento = window.setTimeout(cargar, 2500); });
+    };
+    cargar();
+    window.addEventListener("openmeld:github-auth", cargar);
+    window.addEventListener("focus", cargar);
+    return () => {
+      vigente = false;
+      window.clearTimeout(reintento);
+      window.removeEventListener("openmeld:github-auth", cargar);
+      window.removeEventListener("focus", cargar);
+    };
+  }, []);
+
+  async function cerrarSesion() {
+    setCerrandoSesion(true);
+    setErrorSesion("");
+    try {
+      const r = await fetch(`${API}/api/auth/github/logout`, { method: "POST", credentials: "include" });
+      if (!r.ok) throw new Error("No se pudo cerrar sesión");
+      setGithubUser(null);
+      window.dispatchEvent(new Event("openmeld:github-auth"));
+    } catch {
+      setErrorSesion("No se pudo cerrar sesión. Reintenta.");
+    } finally {
+      setCerrandoSesion(false);
+    }
+  }
+
+  if (!githubUser) return null;
+  return (
+    <div className="om-site-account" title="Sesión de GitHub activa">
+      {githubUser.avatar_url && <img src={githubUser.avatar_url} alt="" aria-hidden="true" />}
+      <span>{githubUser.login}</span>
+      <button type="button" disabled={cerrandoSesion} onClick={() => void cerrarSesion()} aria-label="Cerrar sesión de GitHub" title={errorSesion || "Cerrar sesión"}>
+
+        <LogOut aria-hidden="true" />
+      </button>
+      {errorSesion && <span role="alert" className="sr-only">{errorSesion}</span>}
+    </div>
+  );
+}
+
 export function SiteHeader() {
   const { pathname } = useLocation();
+
   const onLanding = pathname === "/";
   const [scrolled, setScrolled] = useState(false);
 
@@ -79,7 +150,11 @@ export function SiteHeader() {
             <Link to="/#sistema">Cómo funciona</Link><Link to="/nosotros">Nosotros</Link><Link to="/blog">Blog</Link><Link to="/documentacion">Documentación</Link><Link to="/descargar">Escritorio</Link>
           </nav>
         </details>
-        <StartLink />
+        <div className="om-site-actions">
+          <GitHubStarLink />
+          <GitHubSessionBadge />
+          <StartLink />
+        </div>
       </div>
     </header>
   );

@@ -1,7 +1,20 @@
-import {useState} from "react";
-import {ArrowLeft, ArrowRight, Check, Workflow} from "lucide-react";
+import {useEffect, useState} from "react";
+import {createPortal} from "react-dom";
+import {ArrowLeft, ArrowUpRight, Check, Copy, Download, Star, Workflow} from "lucide-react";
 import ConectarIA from "./ConectarIA";
 import {api, type Proyecto, type RolIA, type MotorRol} from "../api";
+
+function GitHubIcon(){
+  return <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="om-orq-gh-icon">
+    <path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.43-2.69 5.41-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/>
+  </svg>;
+}
+
+const DESTINOS_EXTERNOS=[
+  {id:"Deska",icon:"https://www.google.com/s2/favicons?domain=deska.dev&sz=64"},
+  {id:"Orca",icon:"https://www.google.com/s2/favicons?domain=orca.dev&sz=64"},
+  {id:"T3",icon:"https://www.google.com/s2/favicons?domain=t3.codes&sz=64"},
+] as const;
 
 const ROLES: {id:RolIA;titulo:string;detalle:string}[]=[
   {id:"orquestador",titulo:"Orquestador",detalle:"Coordina el plan y sus riesgos"},
@@ -10,45 +23,170 @@ const ROLES: {id:RolIA;titulo:string;detalle:string}[]=[
   {id:"validador",titulo:"Validador",detalle:"Interpreta las pruebas reales"},
 ];
 
-export default function OrquestacionProyecto({proyecto,alCambiar}:{proyecto:Proyecto;alCambiar:()=>void}){
-  const [modo,setModo]=useState(Object.keys(proyecto.roles_ia??{}).length?"manual":"auto");
-  const [roles,setRoles]=useState<Partial<Record<RolIA,MotorRol>>>(proyecto.roles_ia??{});
+function preferenciasLocales(id:string){
+  try{
+    const raw=localStorage.getItem(`openmeld:orquestacion:${id}`);
+    if(!raw)return null;
+    const datos=JSON.parse(raw) as {modo?:"auto"|"manual";roles?:Partial<Record<RolIA,MotorRol>>};
+    return datos && typeof datos === "object" ? datos : null;
+  }catch{return null;}
+}
+
+function promptExterno(proyecto:Proyecto,destino:string){
+  const fuentes=new Map((proyecto.candidatos??[]).map(c=>[c.repo,c]));
+  const repos=(proyecto.seleccion??[]).map((repo,i)=>{
+    const c=fuentes.get(repo);
+    return [
+      `### ${i===0?"Base principal":"Componente"}: ${repo}`,
+      `- Commit: ${c?.commit??"Verificar antes de usar"}`,
+      `- Licencia: ${c?.licencia??"No indicada"}`,
+      `- Calificación OpenMeld: ${c?.calificacion?.puntos??"pendiente"}/100`,
+      `- Seguridad: ${c?.seguridad?.estado??"pendiente"}`,
+    ].join("\\n");
+  }).join("\\n\\n");
+  return `# Prompt de orquestación — ${destino}
+
+Actúa como orquestador de software para construir una aplicación a partir de una idea y de las fuentes autorizadas que aparecen abajo.
+
+## Objetivo
+${proyecto.descripcion}
+
+## Requisitos confirmados
+${JSON.stringify(proyecto.requisitos??{},null,2)}
+
+## Fuentes autorizadas por el usuario
+${repos}
+
+## Reglas
+- Usa únicamente las fuentes listadas; no agregues repositorios nuevos.
+- Conserva las licencias y atribuye cada reutilización.
+- No uses fuentes bloqueadas ni ejecutes código de terceros sin revisarlo.
+- Verifica el commit antes de integrar.
+- Explica qué fuente aporta cada componente y qué código propio será necesario.
+- Presenta el plan antes de modificar archivos.
+
+## Entregables
+1. Plan por requisito.
+2. Base y componentes con justificación.
+3. Cambios por archivo.
+4. Riesgos, licencias y dependencias.
+5. Pruebas y criterios de aceptación.
+6. Bloqueos o preguntas antes de escribir código.
+`;
+}
+
+function descargarPrompt(contenido:string){
+  const url=URL.createObjectURL(new Blob([contenido],{type:"text/markdown;charset=utf-8"}));
+  const a=document.createElement("a");a.href=url;a.download="prompt-orquestacion.md";document.body.appendChild(a);a.click();a.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+export default function OrquestacionProyecto({proyecto,alCambiar,panel}:{proyecto:Proyecto;alCambiar:()=>void;panel?:HTMLDivElement|null}){
+  const preferencias=preferenciasLocales(proyecto.id);
+  const rolesIniciales=proyecto.roles_ia ?? preferencias?.roles ?? {};
+  const modoInicial=proyecto.modo_orquestacion ?? preferencias?.modo ?? (Object.keys(rolesIniciales).length?"manual":"auto");
+  const [modo,setModo]=useState<"auto"|"manual">(modoInicial);
+  const [roles,setRoles]=useState<Partial<Record<RolIA,MotorRol>>>(rolesIniciales);
   const [editando,setEditando]=useState<RolIA|null>(null);
   const [ajuste,setAjuste]=useState("");
   const [ciclos,setCiclos]=useState<number|null>(proyecto.plan_integracion?.ciclos??null);
   const [sucio,setSucio]=useState(false);
   const [ocupado,setOcupado]=useState(false);
   const [error,setError]=useState("");
+  const [ruta,setRuta]=useState<"decidir"|"openmeld"|"externa">("decidir");
+  const [destino,setDestino]=useState("Deska");
+  const [copiado,setCopiado]=useState(false);
+  const [mostrarAyuda,setMostrarAyuda]=useState(false);
   const plan=proyecto.plan_integracion;
   const seleccion=proyecto.seleccion??[];
   const fuentes=new Map(proyecto.candidatos?.map(c=>[c.repo,c]));
   const permitidos=seleccion.filter(repo=>!fuentes.get(repo)?.bloqueo_seleccion);
   const principal={proveedor:proyecto.proveedor_ia??"",modelo:proyecto.modelo_ia??""};
   const incompleto=modo==="manual" && Object.values(roles).some(c=>!c.proveedor||!c.modelo);
+  useEffect(()=>{
+    if(ruta!=="openmeld")return;
+    const preferencias={modo,roles};
+    try{localStorage.setItem(`openmeld:orquestacion:${proyecto.id}`,JSON.stringify(preferencias));}catch{}
+    void api.guardarRoles(proyecto.id,roles,modo).catch(()=>{});
+  },[proyecto.id,roles,modo,ruta]);
   async function accion(fn:()=>Promise<unknown>){
     if(ocupado)return;
     setOcupado(true);setError("");
     try{await fn();alCambiar();}
-    catch(e){setError((e as Error).message);setOcupado(false);}
+    catch(e){setError((e as Error).message);}
+    finally{setOcupado(false);}
   }
   function elegir(rol:RolIA,c:MotorRol){
     setRoles(prev=>({...prev,[rol]:c}));setSucio(true);
   }
+  const tarjetaSeleccion=<div className="om-orq-box om-orq-seleccion">
+      <h3>Repositorios seleccionados ({seleccion.length})</h3>
+      <ul className="om-orq-repos">
+        {seleccion.map((repo,i)=>{
+          const c=fuentes.get(repo);
+          const [autor,nombre]=repo.includes("/")?repo.split("/",2):["",repo];
+          const href=c?.url||`https://github.com/${repo}`;
+          const estrellas=typeof c?.estrellas==="number"?c.estrellas:null;
+          const motivo=c?.bloqueo_seleccion||(c?.licencia_veredicto==="excluida"?"La licencia impide reutilizar el c\u00f3digo autom\u00e1ticamente.":c?.seguridad?.estado==="bloqueado"?"Hallazgo por resolver antes de reutilizar.":c?.seguridad?.estado==="pendiente"?"Diagn\u00f3stico pendiente; puedes continuar con el an\u00e1lisis.":"");
+          return <li key={repo} className="om-orq-repo">
+            <a className="om-orq-repo-link" href={href} target="_blank" rel="noopener noreferrer" title={`Abrir ${repo} en GitHub`}>
+              <GitHubIcon/>
+              <span className="om-orq-repo-nombre">{autor&&<span className="om-orq-repo-autor">{autor}/</span>}<strong>{nombre}</strong></span>
+              <ArrowUpRight size={14} aria-hidden="true" className="om-orq-repo-ext"/>
+            </a>
+            <div className="om-orq-repo-meta">
+              <span className={`om-orq-rol-pill${i===0?" is-base":""}`}>{i===0?"Base principal":"Componente"}</span>
+              {estrellas!==null&&<span className="om-orq-repo-stars" title={`${estrellas.toLocaleString("es")} estrellas en GitHub`}><Star size={13} aria-hidden="true"/>{estrellas.toLocaleString("es")}</span>}
+            </div>
+            {motivo&&<small className="om-orq-repo-aviso">{motivo}</small>}
+          </li>;
+        })}
+      </ul>
+      <button type="button" className="om-btn-suave om-orq-cambiar" disabled={ocupado} onClick={()=>ruta==="decidir"?void accion(()=>api.seleccion(proyecto.id,permitidos)):setRuta("decidir")}><ArrowLeft size={15} aria-hidden="true"/> {ruta==="decidir"?"Cambiar selección":"Atrás"}</button>
+      {ruta==="openmeld"&&<><p className="om-orq-ruta-activa">Ruta elegida: <strong>OpenMeld</strong> · paso 2 de 3</p><div className="om-orq-ruta-exito" role="status"><strong>¡Enhorabuena! OpenMeld recibió tu selección.</strong><span>La selección quedó entregada al plan de ensamblaje. Todavía no se ha modificado código.</span></div></>}
+      {ruta==="externa"&&<>
+        <p className="om-orq-ruta-activa">Ruta elegida: <strong>Orquestador externo</strong> · paso 1 de 2</p>
+        <div className="om-orq-ruta-exito" role="status"><strong>¡Listo! OpenMeld terminó su parte.</strong><span>Tu selección quedó reflejada y el prompt está preparado para {destino}. El ensamblaje continúa en ese orquestador.</span><button type="button" className="om-ruta-ayuda-toggle" aria-expanded={mostrarAyuda} onClick={()=>setMostrarAyuda(v=>!v)}>{mostrarAyuda?"Ocultar sugerencia":"Mostrar más"}</button>{mostrarAyuda&&<p className="om-ruta-ayuda">Para continuar en {destino}, pega este prompt junto con el <strong>Informe</strong> y un pantallazo de los repositorios seleccionados. Así el orquestador tendrá el contexto, las fuentes autorizadas y la decisión que tomaste.</p>}</div>
+      </>}
+    </div>;
+  const tarjetaRuta=<div className="om-orq-ruta-inline">
+    <strong>¿Cómo quieres continuar?</strong>
+    <p>Tu selección ya está reflejada en el panel derecho.</p>
+    <button type="button" className="om-ruta-opcion is-primary" onClick={()=>setRuta("openmeld")}>OpenMeld organiza y ensambla <small>Ruta 1 de 3</small></button>
+    <button type="button" className="om-ruta-opcion" onClick={()=>setRuta("externa")}>Usar otro orquestador <small>Ruta 1 de 2 · Prompt Markdown</small></button>
+  </div>;
+  const markdown=promptExterno(proyecto,destino);
+  if(ruta==="decidir")return <section className="om-orq" aria-label="Elige la ruta de trabajo">
+    <div className="om-orq-head"><Workflow size={22} aria-hidden="true"/><div><h2>Elige cómo continuar</h2><p>Este es el paso 1. Tu selección ya está lista; ahora decide quién prepara la orquestación.</p></div></div>
+    <p className="om-nota">Tu selección queda visible en el panel derecho. Ahora elige cómo quieres continuar.</p>
+    <p className="om-nota">Nada se instala ni se modifica en este paso.</p>
+    {tarjetaRuta}
+    {panel?createPortal(tarjetaSeleccion,panel):tarjetaSeleccion}
+  </section>;
+  if(ruta==="externa")return <section className="om-orq" aria-label="Prompt para otro orquestador">
+    <div className="om-orq-head"><Workflow size={22} aria-hidden="true"/><div><h2>Prompt para otro orquestador</h2><p>Ruta externa · paso 1 de 2. Revísalo y cópialo o descárgalo; no se envía automáticamente.</p></div></div>
+    <div className="om-ruta-externa-head"><div className="om-destino-picker" role="group" aria-label="Elige el orquestador de destino">
+      <strong>Destino</strong>
+      <div className="om-destino-opciones">
+        {DESTINOS_EXTERNOS.map(item=><button type="button" key={item.id} className={destino===item.id?"is-active":""} aria-pressed={destino===item.id} onClick={()=>setDestino(item.id)}>
+          <img src={item.icon} alt="" width="24" height="24"/>
+          <span>{item.id}</span>
+        </button>)}
+      </div>
+    </div></div>
+    <textarea className="om-prompt-markdown" readOnly value={markdown} aria-label="Prompt Markdown generado"/>
+    <div className="om-acciones">
+      <button type="button" className="om-btn-suave" onClick={()=>{void navigator.clipboard.writeText(markdown);setCopiado(true);window.setTimeout(()=>setCopiado(false),1800);}}><Copy size={15}/>{copiado?"Copiado":"Copiar Markdown"}</button>
+      <button type="button" className="om-ir-plan" onClick={()=>descargarPrompt(markdown)}><Download size={15}/>Descargar .md</button>
+    </div>
+    {panel?createPortal(tarjetaSeleccion,panel):tarjetaSeleccion}
+  </section>;
   return <section className="om-orq" aria-label="Orquestación del proyecto">
     <div className="om-orq-head">
       <Workflow size={22} aria-hidden="true"/>
       <div><h2>Organiza la construcción</h2><p>Revisa cómo se utilizarán los repositorios que elegiste. Todavía no se instalará nada.</p></div>
     </div>
-    <div className="om-orq-box">
-      <h3>Repositorios seleccionados</h3>
-      <ul className="om-orq-list">
-        {seleccion.map((repo,i)=>{
-          const c=fuentes.get(repo);
-          const motivo=c?.bloqueo_seleccion||(c?.licencia_veredicto==="excluida"?"La licencia impide reutilizar el c\u00f3digo autom\u00e1ticamente.":c?.seguridad?.estado==="bloqueado"?"Hallazgo por resolver antes de reutilizar.":c?.seguridad?.estado==="pendiente"?"Diagn\u00f3stico pendiente; puedes continuar con el an\u00e1lisis.":"");
-          return <li key={repo}><span className="break-all">{repo}{motivo&&<small className="block text-amber-800">{motivo}</small>}</span><span className="text-xs text-muted-foreground">{i===0?"Base principal":"Componente"}</span></li>})}
-      </ul>
-      <button type="button" className="om-btn-suave" disabled={ocupado} onClick={()=>void accion(()=>api.seleccion(proyecto.id,permitidos))}><ArrowLeft size={15}/> Cambiar selección</button>
-    </div>
+    {panel?createPortal(tarjetaSeleccion,panel):tarjetaSeleccion}
     <div className="om-orq-box">
       <h3>¿Cómo quieres que trabajen los agentes?</h3>
       <div role="group" aria-label="Modo de orquestación" className="om-orq-tabs">
@@ -128,7 +266,7 @@ export default function OrquestacionProyecto({proyecto,alCambiar}:{proyecto:Proy
     </div>}
     {(error||proyecto.error_plan) && <p role="alert" className="om-error">{error||proyecto.error_plan}</p>}
     <div className="om-acciones">
-      <button type="button" className="om-btn-suave" disabled={ocupado||incompleto} onClick={()=>void accion(()=>api.plan(proyecto.id,modo==="manual"?roles:{},ajuste,ciclos))}>{ocupado?"Enviando…":plan?"Actualizar plan":"Preparar plan"}</button>
+      <button type="button" className="om-preparar-plan" disabled={ocupado||incompleto} onClick={()=>void accion(()=>api.plan(proyecto.id,modo==="manual"?roles:{},ajuste,ciclos))}>{ocupado?"Enviando…":plan?"Actualizar plan":"Preparar plan de ensamblaje"}</button>
       {plan && <button type="button" className="om-chat-send" disabled={ocupado||sucio||!!plan.bloqueos.length||incompleto}
         onClick={()=>void accion(()=>api.confirmarPlan(proyecto.id,plan.version))}><Check size={16}/> Confirmar plan y construir</button>}
 

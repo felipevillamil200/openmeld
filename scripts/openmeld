@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+set -eu
+export OPENFORGE_LOCAL=1
+exec python "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/openmeld_cli.py" "$@"

@@ -128,7 +128,7 @@ class ProveedorCLI:
         if not self.disponible():
             raise RuntimeError(f"{self.NOMBRE}: la CLI no está instalada en este servidor")
         sesiones.limpiar_viejas()
-        if sesiones.contar_sesiones() >= sesiones.MAX_SESIONES and not (sesiones.RAIZ / sesiones.validar_id(sid)).exists():
+        if sesiones.contar_sesiones() >= sesiones.MAX_SESIONES and not (sesiones.RAIZ / sesiones.directorio_sesion(sid)).exists():
             raise RuntimeError("hay demasiadas sesiones activas; espera un momento o desconecta otra")
 
         try:

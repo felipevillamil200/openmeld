@@ -8,8 +8,13 @@ with sync_playwright() as p:
         page=b.new_page(viewport={"width":w,"height":h})
         rows=[{"id":"fixture-travel","descripcion":"Web para agencia de viajes","status":"error","puede_retomar_entrevista":True,"actualizado":"2026-12-13T12:00:00Z"},
               {"id":"fixture-tasks","nombre":"Tablero","descripcion":"Organizar tareas","status":"listo","actualizado":"2026-12-12T12:00:00Z"}]
-        state={"fail":False,"rows":rows}
+        state={"fail":False,"rows":rows,"auth":False,"requests":0}
+        page.route("**/api/auth/github/me", lambda r:r.fulfill(json={"autenticado":state["auth"],"configurada":True,"login":"fixture" if state["auth"] else None}))
+        page.route("**/api/auth/github/pending",lambda r:r.fulfill(json={"estado":"ninguno"}))
+        page.route("**/api/conexiones/**",lambda r:r.fulfill(json=[]))
+        page.route("**/api/conexiones",lambda r:r.fulfill(json=[]))
         def history(r):
+            state["requests"]+=1
             assert r.request.headers.get("x-sesion")
             if state["fail"]:r.fulfill(status=503,json={"detail":"fixture"})
             else:r.fulfill(json=state["rows"])
@@ -17,6 +22,11 @@ with sync_playwright() as p:
         page.route("**/api/projects/fixture-travel",lambda r:r.fulfill(json={"id":"fixture-travel","descripcion":"Web para agencia de viajes","status":"error","events":[],"puede_retomar_entrevista":True,"uso":{"entrada":0,"salida":0,"llamadas":0,"tope":80000,"agotado":False},"entrega":False}))
         page.route("**/api/projects/fixture-travel/events",lambda r:r.fulfill(content_type="text/event-stream",body='event: fin\ndata: {}\n\n'))
         page.goto(BASE+"/inicio")
+        expect(page.get_by_text("Inicia sesión para usar OpenMeld")).to_be_visible()
+        expect(page.get_by_role("button",name="Historial de proyectos")).to_have_count(0)
+        assert state["requests"]==0
+        state["auth"]=True
+        page.evaluate("window.dispatchEvent(new Event('openmeld:github-auth'))")
         expect(page.get_by_role("link",name="Continuar último proyecto Web para agencia de viajes")).to_be_visible()
         toggle=page.get_by_role("button",name="Historial de proyectos")
         toggle.focus();page.keyboard.press("Enter")
@@ -32,7 +42,7 @@ with sync_playwright() as p:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.get_by_role("link",name="Abrir proyecto: Web para agencia de viajes").click()
         expect(page.get_by_role("button",name="Retomar entrevista")).to_be_visible()
-        page.get_by_role("link",name="Volver al inicio").click()
+        page.get_by_role("link",name="Volver al inicio",exact=True).click()
         expect(page.get_by_role("button",name="Historial de proyectos")).to_be_visible()
         state.update(fail=True)
         page.get_by_role("button",name="Historial de proyectos").click()
@@ -41,6 +51,10 @@ with sync_playwright() as p:
         state.update(fail=False,rows=[])
         page.get_by_role("button",name="Actualizar").click()
         expect(page.get_by_text("Todavía no hay proyectos en esta sesión.",exact=False)).to_be_visible()
-        print(f"{w}x{h}: history, keyboard, search, resume navigation, empty and error recovery OK")
+        state["auth"]=False
+        page.evaluate("window.dispatchEvent(new Event('openmeld:github-auth'))")
+        expect(page.get_by_role("button",name="Historial de proyectos")).to_have_count(0)
+        expect(page.get_by_text("Inicia sesión para usar OpenMeld")).to_be_visible()
+        print(f"{w}x{h}: history, login gate, keyboard, search, resume navigation, empty, error recovery and logout OK")
         page.close()
     b.close()

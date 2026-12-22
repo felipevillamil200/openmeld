@@ -269,14 +269,16 @@ async def _estructurado(c,tarea,system,prompt,schema,max_tokens):
                 if not revision:
                     raise ValueError("Autorización sin vínculo")
                 try:
-                    await modelos_disponibles.validar(c["sesion"],c["proveedor"],modelo,revision_esperada=revision)
-                except ValueError:
-                    await asyncio.sleep(1)
-                    await modelos_disponibles.validar(c["sesion"],c["proveedor"],modelo,revision_esperada=revision)
+                    await modelos_disponibles.validar(c["sesion"],c["proveedor"],modelo,forzar=False,revision_esperada=revision)
+                except (ValueError,TimeoutError,OSError):
+                    await asyncio.sleep(1.5)
+                    await modelos_disponibles.validar(c["sesion"],c["proveedor"],modelo,forzar=True,revision_esperada=revision)
                 rev_actual = await prov.revision_conexion(c["sesion"])
                 if rev_actual is None:
-                    await asyncio.sleep(1)
+                    await asyncio.sleep(1.5)
                     rev_actual = await prov.revision_conexion(c["sesion"])
+                if rev_actual is None:
+                    raise ValueError("Autorización temporalmente sin confirmar")
                 if rev_actual != revision:
                     raise ValueError("Autorización distinta")
                 if huella_binario(c["proveedor"])!=firma:

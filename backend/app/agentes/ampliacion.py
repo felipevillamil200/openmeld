@@ -72,7 +72,8 @@ async def verificar(p, categoria, avisar, guardar_diagnostico=None):
         spari=bool(p.get("spari")),trasplante=bool(p.get("trasplante")),
         contexto_investigacion=p.get("estado_investigacion"),
         diagnosticos_previos=p.get("auditoria_fuentes") or {},
-        guardar_diagnostico=guardar_diagnostico)
+        guardar_diagnostico=guardar_diagnostico,
+        verificar_todos=True)
     if not ultimo or ultimo["estado"]!="finalizada":
         raise ValueError("Verificación incompleta")
     nuevos = {c["repo"]:c for c in ev["candidatos"]}

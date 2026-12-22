@@ -112,6 +112,7 @@ export interface ProyectoResumen {
   revision_requisitos?: boolean;
   puede_retomar_entrevista?: boolean;
 }
+export interface ProyectoPapelera extends ProyectoResumen { eliminado_en?: string | null; }
 
 export type RolIA="orquestador"|"planificador"|"ejecutores"|"validador";
 export interface MotorRol { proveedor:string; modelo:string }
@@ -175,6 +176,7 @@ export interface Proyecto {
   seleccion?:string[];
   plan_integracion?:PlanIntegracion|null;
   roles_ia?:Partial<Record<RolIA,MotorRol>>;
+  modo_orquestacion?:"auto"|"manual";
   error_plan?:string|null;
   etapa_orquestacion?:string;
   pausa_solicitada?:boolean;
@@ -186,6 +188,7 @@ export interface Proyecto {
   motivo_calificacion?: string;
   recomendacion_ia?:RecomendacionIA;
   puede_generar_recomendacion?:boolean;
+  verificaciones_pendientes?:number;
   calificaciones_pendientes?:string[];
   fuentes_admisibles_recomendacion?:string[];
   solo_complementos?:string[];
@@ -221,6 +224,7 @@ export interface ConexionIA {
   modo_equipo?: boolean;
   login_publico?: boolean;
   cuenta_compartida?: boolean;
+  sesion_nativa?: boolean;
   bloqueo_ejecucion?: string | null;
   estado_consulta?: "verificado" | "no_verificado";
 }
@@ -296,6 +300,7 @@ export interface MotorLLMLocal { id:string; nombre:string; instalado:boolean; ac
 export const conexiones = {
   probar: (p:string,modelo:string,signal?:AbortSignal) => pedir<{ok:boolean;modelo:string;entrada:number;salida:number}>(`/api/conexiones/${encodeURIComponent(p)}/probar`, {method:"POST",headers:cabeceras(),body:JSON.stringify({modelo}),cache:"no-store",signal:signal?AbortSignal.any([signal,AbortSignal.timeout(330000)]):AbortSignal.timeout(330000)}),
   llmLocales: (signal?:AbortSignal) => pedir<MotorLLMLocal[]>("/api/conexiones/llm-locales",{headers:cabeceras(),cache:"no-store",signal:signal?AbortSignal.any([signal,AbortSignal.timeout(18000)]):AbortSignal.timeout(18000)}),
+  activarLLMLocal: (id:string) => pedir<MotorLLMLocal & {ok?:boolean;mensaje?:string}>(`/api/conexiones/llm-locales/${encodeURIComponent(id)}/activar`,{method:"POST",headers:cabeceras(),cache:"no-store",signal:AbortSignal.timeout(65000)}),
   modelosLocalesCLI: (p:string,signal:AbortSignal) => pedir<CatalogoLocalCLI>(`/api/conexiones/modelos-locales-cli/${p}`,{headers:cabeceras(),cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(35000)])}),
   versionesCLI: (forzar = false, signal?: AbortSignal) => pedir<VersionCLI[]>(`/api/conexiones/versiones-cli?forzar=${forzar}`, { headers: cabeceras(), cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(65000)]) : AbortSignal.timeout(65000) }),
   metadatos: (p: string, signal?: AbortSignal) => pedir<MetadataModelos>(`/api/conexiones/api-key/${p}/metadatos`, { headers: cabeceras(), cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(40000)]) : AbortSignal.timeout(40000) }),
@@ -305,9 +310,10 @@ export const conexiones = {
   conectarClave: (id: string, clave: string, modelo: string, recordar: boolean) => enviar(`/api/conexiones/api-key/${id}`, { clave, modelo, recordar }),
   borrarClave: (id: string) => pedir(`/api/conexiones/api-key/${id}`, { method: "DELETE", headers: cabeceras() }),
   salud: () => pedir<{ ia: EstadoIA }>("/api/health").then((r) => r.ia),
+  reutilizarLocales: () => pedir<{id:string;conectado:boolean;estado:string}[]>("/api/conexiones/reutilizar-locales", {method:"POST",headers:cabeceras(),cache:"no-store",signal:AbortSignal.timeout(70000)}),
   listar: () => pedir<ConexionIA[]>("/api/conexiones", { headers: cabeceras(), cache:"no-store", signal:AbortSignal.timeout(40000) }),
-  iniciar: (p: string, dispositivo = false) =>
-    pedir<{ conectado?: boolean; url?: string; terminal?: boolean; codigo?: string; pide_codigo?: boolean }>(`/api/conexiones/${p}/iniciar${dispositivo ? "?dispositivo=true" : ""}`, {
+  iniciar: (p: string, dispositivo = false, soloNativa = false) =>
+    pedir<{ conectado?: boolean; url?: string; terminal?: boolean; codigo?: string; pide_codigo?: boolean }>(`/api/conexiones/${p}/iniciar${dispositivo ? "?dispositivo=true" : soloNativa ? "?solo_nativa=true" : ""}`, {
       method: "POST",
       headers: cabeceras(),
       signal: AbortSignal.timeout(65000),
@@ -322,10 +328,14 @@ export const conexiones = {
 export type EstadoRuntime={estado:"activo"|"detenido"|"no_disponible";url?:string};
 export const api = {
   eliminarProyecto: (id: string) => pedir<{ok:boolean}>(`/api/projects/${encodeURIComponent(id)}`, {method:"DELETE",headers:cabeceras(),cache:"no-store"}),
+  papelera: (signal?:AbortSignal) => pedir<ProyectoPapelera[]>("/api/projects/trash", {headers:cabeceras(), cache:"no-store", signal}),
+  restaurarProyecto: (id:string) => pedir<{ok:boolean}>(`/api/projects/${encodeURIComponent(id)}/restore`, {method:"POST",headers:cabeceras(),cache:"no-store"}),
+  eliminarDefinitivamente: (id:string) => pedir<{ok:boolean}>(`/api/projects/${encodeURIComponent(id)}/trash`, {method:"DELETE",headers:cabeceras(),cache:"no-store"}),
   historial: (signal?:AbortSignal) => pedir<ProyectoResumen[]>("/api/projects", {headers:cabeceras(), cache:"no-store", signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000)}),
   crear: (descripcion: string, conexion?: string | null, modelo?: string | null,presupuesto_tokens:number|null=null, spari=false, trasplante=false) =>
     enviar("/api/projects", { descripcion, ...(conexion ? { conexion } : {}), ...(modelo ? { modelo } : {}), presupuesto_tokens, spari, trasplante }) as Promise<{ id: string }>,
   presupuesto:(id:string,tokens:number|null)=>pedir<Uso>(`/api/projects/${encodeURIComponent(id)}/budget`,{method:"PUT",headers:cabeceras(),body:JSON.stringify({tokens})}),
+  cambiarConexion:(id:string,conexion:string,modelo:string)=>pedir<{ok:boolean;proveedor_ia:string;modelo_ia:string}>(`/api/projects/${encodeURIComponent(id)}/connection`,{method:"PUT",headers:cabeceras(),body:JSON.stringify({conexion,modelo})}),
   informeEjecucion:(id:string)=>pedir<InformeEjecucion>(`/api/projects/${encodeURIComponent(id)}/execution-report`,{headers:cabeceras(),cache:"no-store"}),
   descargarInformeEjecucion:async(id:string)=>{
     const r=await fetch(`${API}/api/projects/${encodeURIComponent(id)}/execution-report?formato=md`,{headers:cabeceras(),cache:"no-store"});
@@ -349,15 +359,18 @@ export const api = {
   reintentarInvestigacion:(id:string)=>enviar(`/api/projects/${encodeURIComponent(id)}/investigation/retry`,{}),
   buscarAlternativas:(id:string,orientacion="")=>enviar(`/api/projects/${encodeURIComponent(id)}/investigation/alternatives`,{orientacion}),
   calificarPendientes:(id:string)=>enviar("/api/projects/"+encodeURIComponent(id)+"/assembly/explore?solo_calificar=true",{}),
-  explorarPiezas:(id:string)=>enviar(`/api/projects/${encodeURIComponent(id)}/assembly/explore`,{}),
+  verificarPendientes:(id:string)=>enviar("/api/projects/"+encodeURIComponent(id)+"/assembly/explore?solo_verificar=true",{}),
+  explorarPiezas:(id:string,completar=false)=>enviar(`/api/projects/${encodeURIComponent(id)}/assembly/explore${completar?"?completar_pendientes=true":""}`,{}),
   recomendar:(id:string,forzar=false)=>enviar(`/api/projects/${encodeURIComponent(id)}/recommendation${forzar?"?forzar=true":""}`,{}),
   detenerInvestigacion:(id:string)=>enviar(`/api/projects/${encodeURIComponent(id)}/investigation/stop`,{}),
   reintentarProteccion:(id:string,repetir=false)=>enviar(`/api/projects/${encodeURIComponent(id)}/protection/retry${repetir?"?repetir=true":""}`,{}),
   responder: (id: string, respuestas: Record<string, string>, ajuste?: string) => enviar(`/api/projects/${id}/answers`, { respuestas, ...(ajuste ? {ajuste} : {}) }),
   seleccion: (id:string,repos:string[],recomendacion_version?:string)=>pedir<{ok:boolean}>(`/api/projects/${id}/selection`,{method:"PUT",headers:cabeceras(),body:JSON.stringify({repos,recomendacion_version})}),
   abrirOrquestacion: (id:string)=>enviar(`/api/projects/${id}/orchestration`,{}),
+  guardarRoles:(id:string,roles:Partial<Record<RolIA,MotorRol>>,modo:"auto"|"manual")=>pedir<{ok:boolean}>(`/api/projects/${encodeURIComponent(id)}/orchestration-roles`,{method:"PUT",headers:cabeceras(),body:JSON.stringify({roles,modo})}),
   plan: (id:string,roles:Partial<Record<RolIA,MotorRol>>,ajuste:string,ciclos:number|null=null)=>enviar(`/api/projects/${id}/plan`,{roles,ajuste,ciclos}),
   pausarPlan:(id:string)=>enviar(`/api/projects/${id}/pause`,{}),
+  cancelarOrquestacion:(id:string)=>enviar(`/api/projects/${id}/orchestration/cancel`,{}),
   retomarPlan:(id:string)=>enviar(`/api/projects/${id}/resume`,{}),
   confirmarPlan: (id:string,version:string)=>enviar(`/api/projects/${id}/confirm-plan`,{version}),
   aprobar: (id: string, repo: string) => enviar(`/api/projects/${id}/approve`, { repo }),

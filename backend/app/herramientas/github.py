@@ -7,15 +7,31 @@ Con GITHUB_TOKEN el límite sube de 60 a 5 000 consultas por hora.
 import asyncio
 import base64
 import os
+import contextvars
+from contextlib import contextmanager
 
 import httpx
 
 API = "https://api.github.com"
+_TOKEN = contextvars.ContextVar("openmeld_github_token", default=None)
+
+
+@contextmanager
+def credencial(token: str | None):
+    marcador = _TOKEN.set(token)
+    try:
+        yield
+    finally:
+        _TOKEN.reset(marcador)
+
+
+def token_actual() -> str | None:
+    return _TOKEN.get()
 
 
 def _cliente() -> httpx.AsyncClient:
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "openforge"}
-    if token := os.getenv("GITHUB_TOKEN"):
+    if token := (token_actual() or os.getenv("GITHUB_TOKEN")):
         headers["Authorization"] = f"Bearer {token}"
     return httpx.AsyncClient(timeout=8.0, headers=headers)
 

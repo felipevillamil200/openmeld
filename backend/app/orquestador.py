@@ -17,7 +17,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import categorias, ia, store, workspace, orquestacion, ensamblaje, entrega_local, runtime_local, runtime_policy
+from . import auth_github, categorias, ia, store, workspace, orquestacion, ensamblaje, entrega_local, runtime_local, runtime_policy
 from .agentes import adaptador, entrevistador, evaluador, investigador, tester, recomendacion
 from .herramientas import github, licencias
 from .validacion import motor, sandbox, preflight, navegador
@@ -173,7 +173,7 @@ async def _generar_recomendacion(pid,uso,forzar=False):
     await store.update(pid,recomendacion_ia=resultado,uso=uso)
 
 
-async def ampliar_ensamblaje(pid, *, inicial=False, solo_calificar=False):
+async def ampliar_ensamblaje(pid, *, inicial=False, solo_calificar=False, solo_verificar=False, completar_pendientes=False):
     """Completa las fichas antes de pedir una única propuesta para el conjunto."""
     from .agentes import ampliacion
     p=store.get_project(pid)
@@ -185,57 +185,92 @@ async def ampliar_ensamblaje(pid, *, inicial=False, solo_calificar=False):
     mensaje="La revisión terminó. Comprueba los aportes y las fuentes pendientes."
     try:
         with ia.conexion(p.get("conexion")),ia.presupuesto(uso):
-            revision=None if inicial or solo_calificar else await ampliacion.verificar(p,categorias.CATEGORIAS[p["categoria"]],avisar)
-            if revision:
-                resumen,campos=revision
-                p=await store.update(pid,**campos)
-                await _evento(pid,"Protección","listo","Se actualizaron las verificaciones pendientes.",{"proteccion":resumen})
-            candidatas=recomendacion.sin_calificar(p) if solo_calificar else ampliacion.por_estudiar(p)
-            for i,c in enumerate(candidatas,1):
-                if uso.get("agotado"):
-                    raise ValueError("Presupuesto agotado")
-                await avisar(f"Calificando repositorios · {i} de {len(candidatas)} · {c['repo']}")
-                from copy import deepcopy
-                repo=c["repo"]
-                firma_pieza=ampliacion.firma_pieza(p,c)
-                previo=(p.get("evaluaciones_piezas") or {}).get(repo) or {}
-                estado_guardado=previo.get("checkpoint") if previo.get("firma")==firma_pieza else None
-                async def guardar_pieza(s):
-                    def guardar(actual):
-                        actual.setdefault("evaluaciones_piezas",{})[repo]={"firma":firma_pieza,
-                            "estado":"en_curso","checkpoint":deepcopy(s)}
-                        actual["uso"]=uso
-                    await store.mutate(pid,guardar)
-                concluida=True
-                try:
-                    cambio,motivo=await ampliacion.evaluar_pieza(p,c,estado_guardado,guardar_pieza)
-                except evaluador.calificacion.gh.Interrumpida:
-                    concluida=False
-                    cambio,motivo=None,"No se pudo leer la implementación en GitHub."
-                except ValueError:
+            import asyncio
+            from .auditoria_evidencias import cobertura
+            reintento=solo_calificar or solo_verificar or completar_pendientes
+            etapa="Calificaci\u00f3n" if solo_calificar else "Verificaci\u00f3n" if solo_verificar else "Cat\u00e1logo"
+            def restantes(datos):
+                return ((0 if solo_verificar else datos["sin_calificar"])
+                        + (0 if solo_calificar else datos["pendientes"]))
+            ronda=sin_avance=0
+            while True:
+                if reintento:
+                    ronda+=1
+                    antes=cobertura(p)
+                    await avisar(f"{etapa} - ronda {ronda}: {restantes(antes)} pendientes.")
+                revision=None if inicial or solo_calificar else await ampliacion.verificar(p,categorias.CATEGORIAS[p["categoria"]],avisar)
+                if revision:
+                    resumen,campos=revision
+                    p=await store.update(pid,**campos)
+                    await _evento(pid,"Protección","listo","Se actualizaron las verificaciones pendientes.",{"proteccion":resumen})
+                candidatas=[] if solo_verificar else (recomendacion.sin_calificar(p) if (solo_calificar or completar_pendientes) else ampliacion.por_estudiar(p))
+                for i,c in enumerate(candidatas,1):
                     if uso.get("agotado"):
-                        raise
-                    concluida=False
-                    cambio,motivo=None,"No se pudo validar la ficha técnica de esta versión."
-                ficha=next((x for x in (cambio or {}).get("candidatos",[]) if x["repo"]==repo),c)
-                resultado={"repo":repo,"aporte":recomendacion.apta(ficha),"motivo":motivo}
-                if cambio:
-                    firma_pieza=ampliacion.firma_pieza(p,ficha)
-                resultados.append(resultado)
-                def guardar_resultado(actual):
-                    registro=actual.setdefault("evaluaciones_piezas",{}).get(repo) or {}
-                    checkpoint=registro.get("checkpoint") if registro.get("firma")==firma_pieza else None
-                    actual["evaluaciones_piezas"][repo]={"firma":firma_pieza,
-                        "estado":"concluida" if concluida else "fallida",
-                        "resultado":resultado,"checkpoint":None if concluida else checkpoint}
-                    actual.update(cambio or {})
-                    actual["uso"]=uso
-                    actual["resultado_ampliacion"]={"mensaje":"Evaluación de piezas en curso.","revisados":deepcopy(resultados)}
-                await store.mutate(pid,guardar_resultado)
-                p=store.get_project(pid)
-            if uso.get("agotado"):
+                        raise ValueError("Presupuesto agotado")
+                    await avisar(f"Calificando repositorios · {i} de {len(candidatas)} · {c['repo']}")
+                    from copy import deepcopy
+                    repo=c["repo"]
+                    firma_pieza=ampliacion.firma_pieza(p,c)
+                    previo=(p.get("evaluaciones_piezas") or {}).get(repo) or {}
+                    estado_guardado=previo.get("checkpoint") if previo.get("firma")==firma_pieza else None
+                    async def guardar_pieza(s):
+                        def guardar(actual):
+                            actual.setdefault("evaluaciones_piezas",{})[repo]={"firma":firma_pieza,
+                                "estado":"en_curso","checkpoint":deepcopy(s)}
+                            actual["uso"]=uso
+                        await store.mutate(pid,guardar)
+                    concluida=True
+                    try:
+                        cambio,motivo=await ampliacion.evaluar_pieza(p,c,estado_guardado,guardar_pieza)
+                    except evaluador.calificacion.gh.Interrumpida:
+                        concluida=False
+                        cambio,motivo=None,"No se pudo leer la implementación en GitHub."
+                    except ValueError:
+                        if uso.get("agotado"):
+                            raise
+                        concluida=False
+                        cambio,motivo=None,"No se pudo validar la ficha técnica de esta versión."
+                    ficha=next((x for x in (cambio or {}).get("candidatos",[]) if x["repo"]==repo),c)
+                    resultado={"repo":repo,"aporte":recomendacion.apta(ficha),"motivo":motivo}
+                    if cambio:
+                        firma_pieza=ampliacion.firma_pieza(p,ficha)
+                    resultados.append(resultado)
+                    def guardar_resultado(actual):
+                        registro=actual.setdefault("evaluaciones_piezas",{}).get(repo) or {}
+                        checkpoint=registro.get("checkpoint") if registro.get("firma")==firma_pieza else None
+                        actual["evaluaciones_piezas"][repo]={"firma":firma_pieza,
+                            "estado":"concluida" if concluida else "fallida",
+                            "resultado":resultado,"checkpoint":None if concluida else checkpoint}
+                        actual.update(cambio or {})
+                        actual["uso"]=uso
+                        actual["resultado_ampliacion"]={"mensaje":"Evaluación de piezas en curso.","revisados":deepcopy(resultados)}
+                    await store.mutate(pid,guardar_resultado)
+                    p=store.get_project(pid)
+                if not reintento:
+                    break
+                actual=cobertura(p)
+                faltan=restantes(actual)
+                if not faltan:
+                    mensaje=f"{etapa} al 100 %." if not completar_pendientes else "Las tres etapas se han completado."
+                    break
+                sin_avance=sin_avance+1 if faltan>=restantes(antes) else 0
+                motivo=None
+                if (solo_calificar or not any(ampliacion.pendientes(p))) and (solo_verificar or not recomendacion.sin_calificar(p)):
+                    motivo="No quedan fuentes aptas para reintentar. Revisa bloqueos y versiones."
+                elif sin_avance>=2:
+                    motivo="Dos rondas sin avance. Revisa los diagn\u00f3sticos y la conexi\u00f3n."
+                elif ronda>=antes["total"]*4+2:
+                    motivo="Se alcanz\u00f3 el l\u00edmite de rondas."
+                if motivo:
+                    mensaje=f"Quedan {faltan} pendientes ({etapa}). {motivo}"
+                    break
+                if sin_avance:
+                    await asyncio.sleep(2)
+            if reintento:
+                mensaje=f"{mensaje} Rondas: {ronda}."
+            elif uso.get("agotado"):
                 raise ValueError("Presupuesto agotado")
-            if recomendacion.sin_calificar(p):
+            elif recomendacion.sin_calificar(p):
                 mensaje="Faltan calificaciones. Reintenta las pendientes antes de continuar."
             elif recomendacion.elegibles(p):
                 if recomendacion.puede_generar(p):
@@ -244,17 +279,23 @@ async def ampliar_ensamblaje(pid, *, inicial=False, solo_calificar=False):
                     mensaje="Se revisaron las piezas, pero la IA no pudo completar la propuesta."
             else:
                 await store.update(pid,recomendacion_ia=recomendacion.vista(p))
-    except Exception:
+    except Exception as exc:
         logging.getLogger(__name__).exception("No se completó la búsqueda de piezas.")
-        mensaje="La búsqueda de piezas se interrumpió. Se conservaron los resultados completados. Revisa la conexión y el presupuesto antes de reintentar."
+        detalle=str(exc).strip()
+        mensaje=(detalle if isinstance(exc,ia.IAConexionInterrumpida) and detalle
+                 else f"La verificación no terminó ({type(exc).__name__}: {detalle}). Se conservaron los resultados completados. Puedes reintentar esta etapa.")
     finally:
         resultado={"mensaje":mensaje,"revisados":resultados}
         if inicial:
             await _abrir_eleccion(pid,uso=uso,resultado_ampliacion=resultado)
         else:
             await _evento(pid,"Tú","esperando",mensaje)
-            await store.update(pid,status="esperando_aprobacion",etapa_orquestacion=None,uso=uso,
-                               resultado_ampliacion=resultado)
+            from .auditoria_evidencias import cierre_verificador
+            def cerrar_ampliacion(actual):
+                actual.update(status="esperando_aprobacion",etapa_orquestacion=None,uso=uso,
+                              resultado_ampliacion=resultado)
+                actual["revision_evidencias"]=cierre_verificador(actual)
+            await store.mutate(pid,cerrar_ampliacion)
 
 
 async def actualizar_recomendacion(pid, forzar=False):
@@ -386,6 +427,13 @@ async def reintentar_proteccion(pid):
         await _fallo(pid,"Evaluador" if estado and not estado.get("finalizada") else "Protección",exc)
 
 async def buscar_y_proteger(pid,req,cat,uso):
+    conexion=(store.get_project(pid).get("conexion") or {})
+    token=auth_github.token_para_sid(conexion.get("sesion"))
+    with github.credencial(token):
+        return await _buscar_y_proteger(pid,req,cat,uso)
+
+
+async def _buscar_y_proteger(pid,req,cat,uso):
     p=store.get_project(pid)
     estado=p.get("estado_investigacion") or investigador.nuevo_estado()
     await store.update(pid,etapa_orquestacion="investigacion",investigacion_reintento=False,estado_investigacion=estado,investigacion_detener=False)

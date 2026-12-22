@@ -135,11 +135,25 @@ class AntigravityLocal(ProveedorCLI):
         except (OSError,RuntimeError,ValueError,asyncio.TimeoutError):
             return None
 
+    async def sesion_nativa(self, sid):
+        # ACP session/new checks authentication without prompting the model.
+        return self.disponible() and await self._sondear(sid)
+
+    async def reutilizar_nativa(self, sid):
+        if await self.conectado(sid):
+            return {"conectado": True}
+        d = vinculo_cli.leer(self._vinculo(sid))
+        if d and d["huella"]:
+            return {"conectado": False, "estado": "revisar_cuenta"}
+        return await self.iniciar(sid, solo_existente=True)
+
     async def iniciar(self, sid, solo_existente=False):
         if not self.disponible():
             raise RuntimeError("Antigravity CLI no está disponible en este equipo.")
         d=vinculo_cli.leer(self._vinculo(sid))
         if not self._permiso(sid).is_file() or not d:
+            if solo_existente and not await self.sesion_nativa(sid):
+                raise PermissionError("No hay cuenta nativa verificable; no se abre inicio de sesion.")
             self._permiso(sid).touch()
             d=vinculo_cli.nueva(self._vinculo(sid))
         self._cache.pop(sid,None)

@@ -50,7 +50,10 @@ class Recursos:
 @asynccontextmanager
 async def recursos():
     # Direct tools still work outside the investigator with a one-shot client.
-    async with httpx.AsyncClient(timeout=20.0,headers={"Accept":"application/vnd.github+json","User-Agent":"OpenMeld"},
+    headers={"Accept":"application/vnd.github+json","User-Agent":"OpenMeld"}
+    if token := github.token_actual():
+        headers["Authorization"]=f"Bearer {token}"
+    async with httpx.AsyncClient(timeout=20.0,headers=headers,
             trust_env=False,follow_redirects=False,limits=httpx.Limits(max_connections=3,max_keepalive_connections=3)) as client:
         scope=Recursos(client)
         token=_RECURSOS.set(scope)

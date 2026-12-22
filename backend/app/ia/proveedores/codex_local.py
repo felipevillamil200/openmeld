@@ -88,7 +88,15 @@ class CodexLocal(Codex):
             return None
         return hashlib.sha256(json.dumps([datos["correo"], datos.get("workspace"), datos.get("plan")], ensure_ascii=True).encode()).hexdigest()
 
-    async def iniciar(self, sid, dispositivo=False):
+    async def reutilizar_nativa(self, sid):
+        """Reuse a verified native login, never silently replace a pinned account."""
+        if await self.conectado(sid):
+            return {"conectado": True}
+        if self.cuenta_compartida(sid) or (sesiones.home(sid, self.ID) / ".openmeld-vinculo").is_file():
+            return {"conectado": False, "estado": "revisar_cuenta"}
+        return await self.iniciar(sid, solo_nativa=True)
+
+    async def iniciar(self, sid, dispositivo=False, solo_nativa=False):
         if not self.disponible():
             raise RuntimeError("Instala Codex CLI en este equipo y actualiza la lista.")
         if await self.conectado(sid):
@@ -102,6 +110,8 @@ class CodexLocal(Codex):
             self._permiso(sid).write_text(huella, encoding="ascii")
             sesiones.tocar(sid, self.ID)
             return {"conectado": True}
+        if solo_nativa:
+            raise RuntimeError("No se pudo comprobar la sesión existente de Codex. Abre Codex en tu PC y vuelve a comprobar; no se inició otro login.")
         if self.cuenta_compartida(sid):
             raise RuntimeError("La cuenta local ya no está disponible. Desconéctala de OpenMeld antes de conectar otra.")
         anterior = self._terminales.get(sid)

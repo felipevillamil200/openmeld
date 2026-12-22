@@ -7,6 +7,7 @@ const INDICE = [
   ["introduccion", "Qué es OpenMeld"],
   ["alcance", "¿Me sirve para mi proyecto?"],
   ["empezar", "Cómo empezar"],
+  ["uso-cli", "Web o CLI: dos formas de usar OpenMeld"],
   ["proceso", "Las ocho etapas"],
   ["configurar-ia", "Cómo conectar tu IA"],
   ["inteligencia-artificial", "IA y consumo de tokens"],
@@ -114,6 +115,33 @@ export default function Documentacion() {
           <h3>Un ejemplo de idea bien explicada</h3>
           <blockquote>Necesito un tablero de tareas para mi equipo. Quiero crear tareas, cambiar sus prioridades y moverlas entre columnas. Debe mostrar las tareas pendientes y completadas. Quiero probarlo con datos ficticios.</blockquote>
           <p>No tienes que escribir instrucciones de programación. Describe acciones y resultados que puedas reconocer cuando la aplicación esté lista.</p>
+        </section>
+        <section id="uso-cli">
+          <h2>Web o CLI: dos formas de usar OpenMeld</h2>
+          <p>OpenMeld funciona de dos maneras. Puedes trabajar desde esta interfaz web o continuar desde el chat de una IA y el terminal de tu IDE. Ambas formas leen el mismo proyecto guardado en tu equipo.</p>
+          <div className="om-docs-note">
+            <h3>Inicio de sesión obligatorio</h3>
+            <p>Debes iniciar sesión con GitHub para usar proyectos de OpenMeld, tanto desde la web como desde el CLI. Esto vincula el proyecto con tu identidad, evita que otra persona del equipo lo abra y permite que la IA trabaje sobre el proyecto correcto. Solo el diagnóstico de instalación puede ejecutarse sin sesión.</p>
+          </div>
+          <div className="om-docs-note">
+            <h3>Interfaz web</h3>
+            <p>Es la opción visual: describes la idea, respondes la entrevista, revisas repositorios, eliges modelos y supervisas las ocho etapas desde el navegador.</p>
+          </div>
+          <div className="om-docs-note">
+            <h3>CLI para tu IDE o chat de IA</h3>
+            <p>Es la opción para trabajar con Antigravity, Codex, VS Code, Cursor u otro IDE con terminal. No necesitas abrir OpenMeld en el navegador para consultar el contexto del proyecto.</p>
+            <ol className="om-docs-steps">
+              <li>Abre el proyecto o la terminal desde la carpeta de OpenMeld.</li>
+              <li>Comprueba la instalación con <code>openmeld doctor --json</code>.</li>
+              <li>Lista tus proyectos con <code>openmeld projects --json</code>.</li>
+              <li>Consulta el contexto que necesita la IA con <code>openmeld resume ID --json</code>. Allí encontrará la etapa, requisitos, repositorios, modelos, plan, errores y últimos eventos.</li>
+              <li>Indícale al agente: <blockquote>Usa OpenMeld CLI. Consulta el proyecto con <code>openmeld resume ID --json</code>, explícame la siguiente acción y continúa solo después de mostrarme el plan.</blockquote></li>
+            </ol>
+            <p>También puedes vincular la carpeta actual una sola vez con <code>openmeld init ID</code> y luego ejecutar <code>openmeld resume --json</code> sin volver a escribir el ID.</p>
+          </div>
+          <h3>Qué puede hacer la IA y qué no</h3>
+          <p>En esta primera versión el CLI permite consultar de forma segura el estado, modelos, eventos, papelera y contexto de reanudación. La IA debe mostrarte lo que va a hacer antes de cambiar un proyecto. Las operaciones que modifican el plan o ejecutan construcción se habilitarán con confirmación explícita.</p>
+          <p><strong>Importante:</strong> el CLI es local. No expone OpenMeld a Internet, no copia claves y no guarda credenciales en la configuración de la carpeta.</p>
         </section>
         <section id="proceso">
           <h2>Las ocho etapas</h2>

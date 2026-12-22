@@ -29,5 +29,18 @@ async def main():
             p.conectado.return_value=True
             assert await p.iniciar(sid)=={"conectado":True}
             assert start.call_count==2
-    print("Codex: initialized isolated home, browser and device modes, already-connected short circuit OK")
+            p.conectado.return_value=False
+            try:
+                await p.iniciar(sid,solo_nativa=True)
+            except RuntimeError as exc:
+                assert "no se inició otro login" in str(exc)
+            else:
+                raise AssertionError("Native-only action must not open another login")
+            assert start.call_count==2
+            p.sesion_nativa.return_value=True
+            with patch.object(p,"_identidad_nativa",new=AsyncMock(return_value={"tipo":"chatgpt","correo":"fixture@example.invalid"})), patch("app.ia.proveedores.codex_local.revisar"):
+                assert await p.iniciar(sid,solo_nativa=True)=={"conectado":True}
+                assert p.cuenta_compartida(sid)
+                assert start.call_count==2
+    print("Codex: initialized isolated home, browser and device modes, already-connected short circuit and native-only link without provider login OK")
 asyncio.run(main())

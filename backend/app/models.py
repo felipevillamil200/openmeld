@@ -25,6 +25,21 @@ class NuevoProyecto(BaseModel):
     trasplante: bool = False
 
 
+class CambioConexion(BaseModel):
+    conexion: str = Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9-]*$")
+    modelo: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
+
+    @field_validator("conexion")
+    @classmethod
+    def proveedor_conocido(cls, valor):
+        from .ia.catalogo import PROVEEDORES
+        from .ia.proveedores.catalogo_cli import CATALOGO_CLI
+        from .ia.llm_locales import MOTORES
+        if valor in MOTORES or valor in CATALOGO_CLI or (valor.startswith("api-") and valor[4:] in PROVEEDORES):
+            return valor
+        raise ValueError("Proveedor desconocido")
+
+
 class PresupuestoProyecto(BaseModel):
     tokens: int | None = Field(...,gt=0,le=9007199254740991,strict=True)
 
@@ -69,6 +84,11 @@ class SolicitudPlan(BaseModel):
     ciclos: int | None = Field(default=None, ge=0, le=9007199254740991,strict=True)
     roles: dict[Literal["orquestador","planificador","ejecutores","validador"], MotorRol] = Field(default_factory=dict)
     ajuste: str = Field(default="", max_length=2000)
+
+
+class ConfiguracionRoles(BaseModel):
+    modo: Literal["auto", "manual"] = "auto"
+    roles: dict[Literal["orquestador","planificador","ejecutores","validador"], MotorRol] = Field(default_factory=dict)
 
 
 class ConfirmacionPlan(BaseModel):
