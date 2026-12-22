@@ -1,119 +1,172 @@
-
-
 <div align="center">
   <img src="frontend/public/openmeld.svg" alt="Logo de OpenMeld" width="80" height="80" />
   <h1>OpenMeld</h1>
-  <p><strong>El mundo ya escribió el código. Ahora es tu turno de crear.</strong></p>
+  <p><strong>No reinventes. Ensambla.</strong></p>
+  <p><em>El mundo ya escribió el código. OpenMeld lo convierte en tu aplicación.</em></p>
   <p>
     <a href="https://openmeld.amplify.app/">
       <img src="https://img.shields.io/badge/Probar-OpenMeld-18181b?style=for-the-badge" alt="Probar OpenMeld" />
     </a>
+    <a href="https://github.com/felipevillamil200/openmeld/releases/latest">
+      <img src="https://img.shields.io/badge/Releases-Linux_AppImage%20%7C%20.deb-2563eb?style=for-the-badge" alt="Releases de OpenMeld" />
+    </a>
     <a href="https://youtu.be/61psDDFVpGA">
       <img src="https://img.shields.io/badge/YouTube-Ver_presentación-red?style=for-the-badge&logo=youtube" alt="Ver presentación" />
+    </a>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-Apache_2.0-0f766e?style=for-the-badge" alt="Licencia Apache 2.0" />
     </a>
   </p>
 </div>
 
+> **OpenMeld** es una plataforma de agentes de IA en versión **alpha** cuyo propósito es el **Vibe Assembly**: orquestar lo que ya funciona y aprovechar software de código abierto ya construido antes de recurrir al *vibe coding* desde cero.
 
-> Describe la herramienta o el negocio digital que quieres crear. Nuestros agentes de IA buscan proyectos de código abierto, los combinan y los convierten en una aplicación funcional y personalizada, que puedes usar o comercializar según sus licencias, sin necesidad de saber programar.
+**En 3 pasos:**
+1. **Te hace preguntas:** entiende tu idea, define tus requisitos y límites contigo.
+2. **Seleccionas qué repos deseas:** los agentes buscan en GitHub, califican y verifican fuentes y licencias; **tú eliges** cuáles usar.
+3. **A orquestar:** los agentes adaptan, integran y prueban las piezas en un entorno aislado hasta entregar el resultado comprobado.
 
-**De una idea a una aplicación que funciona.** Un equipo de agentes busca en GitHub proyectos open source, revisa su licencia, los adapta a ti, los instala y construye en un entorno aislado, los revisa con herramientas reales y te entrega una vista previa, un informe de validación y el código (`.zip`).
+> **Responsabilidad y alcance:** nuestra intención es el **Vibe Assembly**, pero **la responsabilidad recae en ti** por cómo descargues, reproduzcas, evalúes y uses los repositorios seleccionados y la aplicación resultante (muchos proyectos públicos existen solo para estudio o referencia, no para instalarse en producción). OpenMeld está en **alpha**, enfocado en aplicaciones web compatibles; no promete ahorro de tokens, compatibilidad universal ni certificación de seguridad o producción. Ver [docs/ESTADO.md](docs/ESTADO.md) y [Licencia y responsabilidad](#licencia-y-responsabilidad).
 
-- **MVP del Deskathon 2026:** sitios para pequeños negocios de Latinoamérica: tiendas en línea, cafeterías, restaurantes y servicios (ej. *Café El Portal*). La entrevista cambia según el negocio y los precios van en tu moneda.
-- **Integrado a Deska:** dos community panels, *OpenMeld Estado* (en qué paso va tu proyecto) y *OpenMeld Licencias* (si una licencia se puede usar y vender; su acción la pueden llamar otros agentes). Instalación: [deska-panel/README.md](deska-panel/README.md).
-- **Video (menos de 2 min):** [youtu.be/61psDDFVpGA](https://youtu.be/61psDDFVpGA)
-- **Mapa del proyecto para agentes y equipo:** [AGENTS.md](AGENTS.md)
-- **Estado actual:** [docs/ESTADO.md](docs/ESTADO.md)
-- **Decisiones de arquitectura (ADRs):** [docs/adr/](docs/adr/)
-- **Plan y requerimientos históricos:** [docs/historial/](docs/historial/)
+---
 
-> **Para consumir la API:** [docs/API.md](docs/API.md) (y `/docs` en el servidor).
-> **Para ponerla en línea:** [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) (Render + Supabase + Vercel).
-> **Modo recomendado (Deskathon):** corre en **tu PC** — cada persona su backend, su Cursor, su GitHub. Ver abajo.
+## Cómo funciona: las 8 etapas
 
-## En tu PC (sin depender de un servidor)
+```text
+01 Te entiende ──► 02 Busca lo que ya existe ──► 03 Califica ──► 04 Verificador
+   (entrevista)       (GitHub + evidencia)          (0-100 +        (licencias,
+                                                     licencias)      seguridad)
+                                                                        │
+08 Lo prueba   ◄── 07 Construye e integra    ◄── 06 Orquestación ◄── 05 Eliges
+   (Playwright        (adaptación, trasplante,      (plan versionado    (base +
+    E2E y cierre)      Docker aislado)               que tú apruebas)    complementos)
+```
 
-Cada quien clona el repo y arranca **su** OpenMeld. El backend, la “db”, Cursor/Gemini y las búsquedas en GitHub viven en esa máquina. Nadie comparte tokens.
+| # | Etapa | Qué ocurre | Quién decide |
+|---|---|---|---|
+| **01** | **Te entiende** | Entrevista tipo *Grill Me* sin límite fijo de rondas para aterrizar requisitos y límites. | Tú confirmas los requisitos |
+| **02** | **Busca lo que ya existe** | El Investigador consulta GitHub, inspecciona código real por commit y reúne candidatos pertinentes. | Agente (evidencia fijada) |
+| **03** | **Califica** | El Evaluador puntúa cobertura, arquitectura, compatibilidad, licencias y esfuerzo de adaptación. | Agente + reglas fijas |
+| **04** | **Verificador** | Revisa fuentes y dependencias (Semgrep, Trivy, OpenSSF/OSV, GuardDog informativo) y guarda un informe reutilizable con validación opcional por IA ([ADR-0046](docs/adr/0046-auditoria-inteligente-evidencias.md)). | Controles objetivos |
+| **05** | **Eliges** | Lista única con base y complementos recomendados primero. Bloqueos solo por malware/virus confirmado o enlaces externos indebidos; lo demás se conserva como advertencia/revisión ([ADR-0047](docs/adr/0047-politica-global-seleccion-fuentes.md)). | **Tú eliges las fuentes** |
+| **06** | **Orquestación** | Plan versionado con historias, referencias verificadas, dependencias y contratos de reutilización/trasplante. | **Tú autorizas el plan** |
+| **07** | **Construye e integra** | Adapta e integra componentes en entorno aislado (Docker / proceso local limpio) sin modificar los repositorios originales. | Agentes dentro del alcance |
+| **08** | **Lo prueba como cliente** | Tester Playwright E2E con pruebas protegidas: ejecuta, detecta fallos, corrige y vuelve a probar. Si falta evidencia, bloquea la entrega. | Criterios verificables |
+
+**Principio rector:** *La IA razona; las herramientas comprueban.* Ninguna vista ni recomendación permite saltarse controles de seguridad, licencias o aislamiento antes de instalar, construir o entregar.
+
+<p align="center">
+  <img src="frontend/public/shots/sistema-inicio-actual.jpg" alt="Pantalla de inicio de OpenMeld" width="32%" />
+  <img src="frontend/public/shots/sistema-entrevista-actual.jpg" alt="Entrevista de requisitos en OpenMeld" width="32%" />
+  <img src="frontend/public/shots/sistema-buscar-actual.jpg" alt="Diagnóstico de seguridad y selección de fuentes" width="32%" />
+</p>
+
+---
+
+## Capacidades principales
+
+- **Vibe Assembly + SPARI + Trasplante (experimental):** Perfiles activables por proyecto que orientan la búsqueda por capacidades, fijan un contrato revisable de integración, verifican procedencia de cambios y vinculan la entrega a pruebas reales ([ADR-0027](docs/adr/0027-perfil-reutilizacion-spari.md), [ADR-0028](docs/adr/0028-perfil-trasplante.md), [ADR-0034](docs/adr/0034-ensamblaje-v4-lotes-donantes.md)).
+- **Constructor `mini-SWE-agent` (V1 y V2):** Núcleo MIT vendorizado sobre el transporte y sandbox propios de OpenMeld. V1 está sellado con el piloto público certificado; V2 añade un perfil continuo full-stack/multiservicio con aprovisionamiento nativo en Docker ([ADR-0036](docs/adr/0036-constructor-mini-swe-agent.md), [ADR-0038](docs/adr/0038-constructor-miniswe-workspace-v2.md), [ADR-0040](docs/adr/0040-aprovisionamiento-nativo-docker.md)).
+- **Tester V4 con Playwright:** Referencias ARIA nativas, planes/casos recuperables y suites protegidas que verifican cada criterio en Chromium real ([ADR-0037](docs/adr/0037-tester-playwright-v4.md)).
+- **Tres formas de conectar tu IA:**
+  - **API Key:** OpenAI, Claude, Gemini, OpenRouter y proveedores compatibles (cifrada opcionalmente en Windows).
+  - **CLI local:** Herramientas autorizadas en tu equipo (por ejemplo Codex, Antigravity u otras CLIs detectadas).
+  - **LLM local:** Modelos servidos con Ollama o LM Studio en tu propia máquina.
+  - Incluye **presupuesto opcional en tokens estimados** por proyecto y registro de consumo por motor.
+- **Identidad GitHub obligatoria (Device Flow):** Vincula cada proyecto a tu cuenta tanto en la web como en el CLI. En Windows local la sesión se guarda cifrada en SQLite + DPAPI ([ADR-0048](docs/adr/0048-deteccion-ia-sesion-github.md), [ADR-0049](docs/adr/0049-sesion-github-persistente.md), [ADR-0050](docs/adr/0050-entrega-github-modo-local-estable.md)).
+- **Dos formas de trabajar sobre el mismo proyecto:** Interfaz web y **CLI local** (`openmeld`) para consultar e inspeccionar proyectos desde Antigravity, Codex, VS Code, Cursor u otro IDE con terminal.
+- **Integración con Deska (MCP):** Servidor MCP en `backend/mcp_server.py` (8 herramientas) y dos paneles comunitarios: *OpenMeld Estado* y *OpenMeld Licencias* ([deska-panel/README.md](deska-panel/README.md)).
+
+### Evidencia real (piloto alpha)
+
+Un piloto público con IA real (`7d93a61f24bc508e`) integró dos repositorios MIT (`ahmed62001/react-todo-app` + `JomsCode21/JSON-to-CSV-lite`) para añadir exportación CSV a un gestor de tareas:
+
+- **6/6** escenarios E2E funcionales y **2/2** exploraciones complementarias aprobadas en Chromium.
+- **ZIP final** auditado y reconstruido de forma independiente (**2/2** criterios verificados con parser CSV y procedencia comprobada).
+- Informe completo: [qa/reports/v4-real-pilot-7d93a61f24bc508e.md](qa/reports/v4-real-pilot-7d93a61f24bc508e.md) · [qa/reports/v4-independent-7d93a61f24bc508e.json](qa/reports/v4-independent-7d93a61f24bc508e.json).
+
+*Nota:* Este caso demuestra la viabilidad del enfoque en un escenario concreto; no certifica compatibilidad general con otros proyectos, proveedores o entornos de producción.
+
+---
+
+## Empezar en tu PC
+
+Requisitos: **Python 3.11+**, **Node.js 20+** (Docker opcional/recomendado para aislamiento y aprovisionamiento nativo de contenedores).
+
+### 1. Configurar el inicio de sesión con GitHub (obligatorio)
+
+La pantalla de inicio y el CLI requieren iniciar sesión con GitHub mediante **Device Flow**:
+
+1. Ve a **https://github.com/settings/developers** → **OAuth Apps** → **New OAuth App**.
+2. Completa la URL local (`http://localhost:5173`), crea la app y **activa `Enable Device Flow`**.
+3. Copia el **Client ID** *(no necesitas Client Secret)* y añádelo a `backend/.env` como `GITHUB_CLIENT_ID=...`.
+
+### 2. Instalar y ejecutar (backend + frontend)
 
 ```bash
-# App de escritorio (ventana propia, puerto dinámico)
-cd desktop && npm install && npm start
+# Clonar
+git clone https://github.com/felipevillamil200/openmeld.git
+cd openmeld
 
-# O solo terminal (API + web en un puerto)
-./scripts/abrir-en-tu-pc.sh          # Linux/macOS → http://127.0.0.1:8765
-.\scripts\abrir-en-tu-pc.ps1         # Windows
-```
-
-Detalle Desktop: [desktop/README.md](desktop/README.md).  
-Opcional en `backend/.env`: `GITHUB_TOKEN`, `GEMINI_API_KEY`. Conecta **tu** Cursor.  
-Demo pública (mock): [openforge-web](https://openforge-web-rl1g.onrender.com) · API [openforge-api](https://openforge-api.onrender.com).  
-Paneles Deska (+10): [deska-panel/README.md](deska-panel/README.md).
-
-## Cómo funciona
-
-```
-Descripción ─► Entrevistador ─► TÚ RESPONDES ─► Entrevistador ─► Investigador ─► Evaluador ─► TÚ ELIGES
-                 preguntas                        requisitos      búsqueda real    licencia,      la base
-                                                  estructurados   en GitHub        construcción,
-                                                                                   mantenimiento,
-                                                                                   riesgos
-           ─► Adaptador ─────────► Motor de validación ──────────────► Tester ──────────► Entrega
-              copia del repo,       npm install --ignore-scripts,      interpreta,         vista previa,
-              cambios «buscar →     ESLint, build, npm audit,          propone             informe y .zip
-              reemplazar» seguros   Semgrep/Trivy*, npm test, humo,     correcciones
-                                    recorrido con Playwright
-```
-
-\* Semgrep y Trivy corren si están instalados en el servidor; si no, el informe dice «omitida», nunca
-«superada».
-
-**La IA razona; las herramientas comprueban.** Qué base se puede usar lo deciden reglas fijas
-(licencia, que construya, tamaño); el modelo solo explica y propone. Si la construcción falla tras los
-cambios del modelo, el Tester los revierte y reconstruye con cambios por reglas.
-
-## Estructura
-
-| Carpeta | Qué hay |
-|---|---|
-| `backend/app/orquestador.py` | Orquestador: las tres fases y los puntos donde decide el usuario |
-| `backend/app/agentes/` | Entrevistador, Investigador, Evaluador, Adaptador, Tester |
-| `backend/app/ia/` | AI Provider Manager: proveedor por tarea, tope de tokens, modo de prueba. Claude, OpenAI y Gemini |
-| `backend/app/validacion/` | Motor de validación y ejecución aislada (Docker si existe; si no, proceso local con entorno limpio) |
-| `backend/app/herramientas/` | GitHub (búsqueda, descarga, licencias) y reglas de licencias |
-| `backend/app/categorias/` | Lo que cambia por tipo de app (hoy `tiendas.json`): búsquedas, riesgos, archivos a adaptar |
-| `backend/app/despliegue/` | Deployment Manager: Vercel (Render y Netlify pendientes) |
-| `backend/mcp_server.py` | Servidor MCP para Deska con 8 herramientas |
-| `supabase/schema.sql` | Esquema de las 8 tablas (diseñado, aún no conectado) |
-| `frontend/` | Web en React + Vite + TypeScript + Tailwind CSS v4 + shadcn/ui |
-| `AGENTS.md` · `CLAUDE.md` · `.agents/rules/` | Mapa del proyecto y reglas modulares para agentes de IA |
-| `docs/` | Estado (`ESTADO.md`), propuesta, ADRs (`adr/`), diseño UI (`ui/`) y guías (`guias/`) |
-
-## Correrlo en tu máquina
-
-Necesitas Python 3.11+ y Node 20+.
-
-```bash
-# API
+# Backend (terminal 1)
 cd backend
 python -m venv .venv
-.venv\Scripts\activate          # Windows  (macOS/Linux: source .venv/bin/activate)
+# Windows (PowerShell): .venv\Scripts\Activate.ps1
+# Linux/macOS:          source .venv/bin/activate
 pip install -r requirements.txt
-python -m playwright install chromium   # para la prueba de navegador
-cp .env.example .env            # sin ANTHROPIC_API_KEY corre en modo de prueba; en local descomenta OPENFORGE_LOCAL=1
-uvicorn app.main:app --reload --port 8000
+python -m playwright install chromium   # para pruebas de navegador
+cp .env.example .env                    # agrega GITHUB_CLIENT_ID (y opcionalmente GITHUB_TOKEN o claves de IA)
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
-# Web (otra terminal)
-cd frontend
-npm install
-npm run dev                     # http://localhost:5173
+# Frontend (terminal 2)
+cd ../frontend
+npm ci
+npm run dev                             # http://localhost:5173
 ```
 
-Con Docker, todo junto: `docker compose up --build` (web en :5173, API en :8000).
+En Windows, al arrancar Uvicorn sobre `127.0.0.1`, [backend/app/modo_arranque.py](backend/app/modo_arranque.py) activa automáticamente el modo local y guarda datos/sesiones fuera del repo (`~/.openmeld/`).
 
-Pon un `GITHUB_TOKEN` en el `.env` para no chocar con el límite de 60 consultas por hora.
-**Nunca subas el `.env`.**
+### Lanzadores rápidos, escritorio y Docker
 
-### Servidor MCP
+| Opción | Comando / Ubicación | Detalle |
+|---|---|---|
+| **Windows (API + web dev)** | `DESARROLLO.cmd` o `.\scripts\desarrollo.ps1` | Arranca backend (`:8000`) y frontend (`:5173`) |
+| **Un solo puerto local** | `./scripts/abrir-en-tu-pc.sh` · `.\scripts\abrir-en-tu-pc.ps1` | API + web servidos juntos en `http://127.0.0.1:8765` |
+| **App de escritorio** | `cd desktop && npm install && npm start` | Electron + backend local ([desktop/README.md](desktop/README.md)) |
+| **Instaladores Linux** | [GitHub Releases](https://github.com/felipevillamil200/openmeld/releases/latest) | `.AppImage` y `.deb` vía GitHub Actions (`.exe` Windows en preparación) |
+| **Docker Compose** | `docker compose up --build` | Web en `:5173`, API en `:8000` |
+
+### Variables útiles en `backend/.env`
+
+| Variable | Uso |
+|---|---|
+| `GITHUB_CLIENT_ID` | **Requerida** para iniciar sesión con GitHub (Device Flow). |
+| `GITHUB_TOKEN` | Opcional; amplía la cuota de consultas a GitHub (5 000/h en vez de 60/h). |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` | Opcionales; también puedes conectar API Keys, CLIs o LLMs locales desde la UI. |
+| `OPENFORGE_MOCK=1` | Fuerza el modo de prueba por reglas sin llamar a modelos de IA. |
+| `OPENFORGE_SANDBOX` | `auto` (Docker si existe), `docker` o `local`. |
+| `VERCEL_TOKEN` | Opcional; habilita el botón de despliegue en Vercel. |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | Opcional; copia de respaldo de proyectos y eventos en Supabase. |
+
+**Nunca subas `backend/.env` ni credenciales al repositorio.**
+
+---
+
+## CLI local y servidor MCP
+
+### CLI local (para tu IDE o agente de IA)
+
+```powershell
+openmeld login
+openmeld doctor --json
+openmeld projects --json
+openmeld resume <project_id> --json
+openmeld watch <project_id>
+```
+
+La primera entrega del CLI es de consulta segura sobre el mismo almacenamiento local que usa la web. Guía completa: [docs/CLI_LOCAL.md](docs/CLI_LOCAL.md).
+
+### Servidor MCP (Deska / clientes MCP)
 
 ```bash
 cd backend
@@ -121,36 +174,60 @@ python mcp_server.py                   # stdio
 python mcp_server.py streamable-http   # http://localhost:8001/mcp
 ```
 
-Herramientas: `buscar_proyectos`, `analizar_repositorio`, `consultar_licencia`, `iniciar_construccion`,
-`responder_entrevista`, `aprobar_repositorio`, `consultar_estado`, `obtener_resultado_pruebas`.
+---
 
-## API
+## Estructura del repositorio
 
-| Método | Ruta | Qué hace |
-|---|---|---|
-| GET | `/api/health` | Proveedores de IA, aislamiento, hosting y categorías |
-| POST | `/api/projects` | Crea un proyecto (`{descripcion, conexion, modelo}`) y arranca la entrevista |
-| GET | `/api/projects/{id}` | Estado completo |
-| GET | `/api/projects/{id}/events` | Progreso en vivo (SSE) |
-| POST | `/api/projects/{id}/answers` | Respuestas a la entrevista (`{respuestas: {id: texto}}`) |
-| POST | `/api/projects/{id}/approve` | Elige la base (`{repo}`); las excluidas dan 422 |
-| GET | `/api/projects/{id}/report` | Informe de validación |
-| GET | `/api/projects/{id}/entrega.zip` | Código adaptado + `OPENFORGE_REPORTE.md` |
-| POST | `/api/projects/{id}/deploy` | Despliega en Vercel (`{proveedor}`; necesita `VERCEL_TOKEN`) |
-| GET | `/api/projects/{id}/deploy` | Estado del despliegue |
-| GET | `/api/projects/{id}/captura.png` | Captura que tomó Playwright |
-| GET | `/preview/{id}/` | Vista previa de la app construida |
-| GET | `/api/github/search?q=` · `/api/github/repo/{o}/{n}` · `/api/github/license/{o}/{n}` | Herramientas sueltas |
+| Ruta | Contenido |
+|---|---|
+| `backend/app/orquestador.py`, `orquestacion*.py` | Flujo de las 8 etapas, checkpoints, recuperación y planes versionados |
+| `backend/app/agentes/` | Entrevistador, Investigador, Evaluador, Calificación, Recomendación, Planificador, SPARI, Ensamblaje V4, `mini-SWE-agent` (V1/V2) y Tester V4 |
+| `backend/app/ia/` | Proveedores (API Key, CLI, LLM local), bóveda, catálogo, sesiones y telemetría |
+| `backend/app/validacion/` | Sandbox, motor de validación, preflight, cadena de suministro, Playwright y preview reiniciable |
+| `backend/app/herramientas/` | GitHub, mapa sintáctico y verificación de licencias |
+| `backend/app/runtime_*.py` | Runtime local y Docker multiservicio, políticas de capacidad, dependencias y admisión |
+| `backend/app/auth_github.py`, `github_sesiones.py` | GitHub OAuth Device Flow y almacenamiento cifrado (SQLite + DPAPI en Windows) |
+| `backend/mcp_server.py` | Servidor MCP (8 herramientas) |
+| `frontend/` | Web en React + Vite + TypeScript + Tailwind CSS v4 + `shadcn/ui` |
+| `desktop/` | Aplicación de escritorio (Electron) y empaquetado `.AppImage` / `.deb` / `.exe` |
+| `deska-panel/` | Paneles *OpenMeld Estado* y *OpenMeld Licencias* para Deska |
+| `openmeld_cli.py`, `openmeld.cmd`, `openmeld.ps1` | CLI local multiplataforma |
+| `qa/` | Suites de regresión y reportes de verificación/pilotos |
+| `docs/` | Estado, ADRs (`docs/adr/`), API, CLI, despliegue y guías |
+| `AGENTS.md`, `.agents/` | Mapa, reglas modulares y referencias de orquestación para agentes |
+
+---
 
 ## Seguridad
 
-- El código de terceros se instala con `--ignore-scripts` y corre sin las claves del servidor, con
-  tiempo límite (y en contenedor con CPU/memoria/red limitadas cuando hay Docker).
-- El Adaptador solo edita `src/` e `index.html`; nunca `package.json`, lockfiles, configuración ni CI, y
-  rechaza reemplazos que agreguen scripts, URLs, `eval` o acceso a cookies/almacenamiento.
-- El .zip se extrae verificando que ninguna ruta salga de la carpeta de trabajo.
-- Las credenciales solo viven en variables de entorno del backend y nunca se envían a los modelos.
-- Tope de tokens por proyecto y por llamada, y de proyectos por visitante.
+- El código de terceros se analiza antes de instalarse o ejecutarse (`preflight`, licencias, Semgrep, Trivy, OpenSSF/OSV y GuardDog informativo en el Verificador).
+- Las construcciones corren aisladas (Docker con límites y sin secretos del servidor, o proceso local limpio con `--ignore-scripts`).
+- Los archivos generados/ensamblados y el `.zip` validan rutas para evitar *path traversal* y preservan atribuciones y huellas.
+- Las credenciales viven fuera del repositorio (variables de entorno o bóveda cifrada por identidad en modo local) y nunca se envían a los modelos.
+- Los proyectos son privados por identidad de GitHub tanto en la web como en el CLI.
+
+---
+
+## Documentación
+
+- **Estado real y pendientes:** [docs/ESTADO.md](docs/ESTADO.md)
+- **Mapa para agentes y colaboradores:** [AGENTS.md](AGENTS.md)
+- **Decisiones de arquitectura (ADRs):** [docs/adr/](docs/adr/)
+- **API REST y SSE (y `/docs` en vivo):** [docs/API.md](docs/API.md)
+- **CLI local:** [docs/CLI_LOCAL.md](docs/CLI_LOCAL.md)
+- **Despliegue (Render / Vercel / Docker / Supabase):** [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md)
+- **Escritorio:** [desktop/README.md](desktop/README.md) · **Deska:** [deska-panel/README.md](deska-panel/README.md) · **QA:** [qa/README.md](qa/README.md)
+
+---
+
+## Equipo
+
+Nacido en el **Deskathon 2026** y evolucionado por:
+
+- [@felipevillamil200](https://github.com/felipevillamil200)
+- [@eeytm](https://github.com/eeytm)
+- [@emanuup](https://github.com/emanuup)
+- [@emersonrodriguez1455-lang](https://github.com/emersonrodriguez1455-lang) (Emerson Sontay)
 
 ## Historial de estrellas
 
@@ -162,13 +239,20 @@ Herramientas: `buscar_proyectos`, `analizar_repositorio`, `consultar_licencia`, 
   </picture>
 </a>
 
-## Equipo
+---
 
-Felvill · Emma [MIAU] · EmerPG · EEY TM
+## Licencia y responsabilidad
 
-### Reutilizacion inteligente (SPARI, experimental)
+OpenMeld se distribuye bajo la licencia **Apache License 2.0**. Consulta el texto oficial completo (sin modificar) en [LICENSE](LICENSE) y los avisos de copyright y componentes de terceros en [NOTICE](NOTICE).
 
-En Inicio puedes activar o desactivar el perfil SPARI para cada proyecto nuevo. Con el perfil activo, OpenMeld orienta la investigacion por capacidades, registra decisiones de reutilizacion con evidencias y planifica el codigo faltante. No instala SPARI externamente ni reemplaza las revisiones de licencia, seguridad o pruebas. Ver [ADR-0027](docs/adr/0027-perfil-reutilizacion-spari.md) para alcance, pruebas y piloto A/B pendiente.
-### Trasplante de funcionalidades (experimental)
+> **Importante:** La licencia **Apache-2.0 cubre únicamente el código de OpenMeld**, **no** las aplicaciones generadas o ensambladas por la herramienta. Cada aplicación resultante permanece sujeta a las licencias de los repositorios y dependencias de código abierto que la componen.
 
-Activa SPARI y Trasplante de funcionalidades al crear un proyecto. El perfil analiza dependencias, fija un contrato revisable, verifica el alcance y la procedencia de los cambios, y vincula la entrega a las pruebas realizadas. El flujo Docker de dos fuentes y el arranque independiente desde el ZIP fueron comprobados con fixtures controlados. Consulta [ADR-0028](docs/adr/0028-perfil-trasplante.md) para alcance y limites; el piloto con repositorios externos e IA real sigue pendiente.
+### Responsabilidad y uso de repositorios de terceros
+
+OpenMeld es una herramienta de **Vibe Assembly**: su propósito es orquestar lo que ya funciona y aprovechar software ya construido antes de recurrir al *vibe coding* desde cero. No reemplaza el criterio técnico, legal ni de seguridad de quien la utiliza.
+
+- **La responsabilidad recae en el usuario:** quien descarga OpenMeld, inicia sesión con su cuenta de GitHub, selecciona repositorios y ejecuta o distribuye el resultado asume el riesgo y la responsabilidad de su uso (en línea con las secciones 7 y 8 de [LICENSE](LICENSE)).
+- **No todo repositorio público está listo para instalarse:** en GitHub existen miles de proyectos open source publicados únicamente para estudio, referencia o para entender su arquitectura, sin mantenimiento, garantías de seguridad ni compatibilidad para producción.
+- **Evaluación posterior al ensamblaje:** aunque OpenMeld ejecuta controles objetivos y pruebas antes de habilitar la entrega, es deber del usuario evaluar si cada repositorio seleccionado y la aplicación ensamblada le convienen técnica, legal y operacionalmente antes de usarlos o publicarlos.
+
+El código de terceros incluido o referenciado (como `mini-SWE-agent` bajo MIT y las referencias de *Playwright Test Agents* bajo Apache-2.0) conserva sus propias licencias y avisos originales, detallados en [NOTICE](NOTICE).
