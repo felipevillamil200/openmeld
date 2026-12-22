@@ -121,7 +121,9 @@ async def proteger(pid,fuentes,req,cat,uso,usar_modelo=False,*,actualizar_recome
             actual["candidatos"]=list(fichas.values())
             actual["uso"]=uso
         await store.mutate(pid,guardar)
-    ev=await evaluador.evaluar(fuentes,req,cat,progreso=progreso,usar_modelo=usar_modelo,estado_calificacion=estado,progreso_calificacion=avance_calificacion,spari=bool(p.get("spari")),trasplante=bool(p.get("trasplante")),contexto_investigacion=p.get("estado_investigacion"),diagnosticos_previos=previos,guardar_diagnostico=guardar_diagnostico,forzar_diagnostico=bool(p.get("proteccion_forzar")))
+    ev=await evaluador.evaluar(fuentes,req,cat,progreso=progreso,usar_modelo=usar_modelo,estado_calificacion=estado,progreso_calificacion=avance_calificacion,spari=bool(p.get("spari")),trasplante=bool(p.get("trasplante")),contexto_investigacion=p.get("estado_investigacion"),diagnosticos_previos=previos,guardar_diagnostico=guardar_diagnostico,forzar_diagnostico=bool(p.get("proteccion_forzar")),debe_pausar=lambda: bool(store.get_project(pid).get("pausa_solicitada")))
+    if await _pausa(pid):
+        return
     if ultimo is None or ultimo["estado"]!="finalizada":
         raise ValueError("La revisión de seguridad no produjo un resultado final verificable.")
     pendiente=any(r["estado"]=="pendiente" for r in ultimo["repositorios"])
@@ -170,6 +172,8 @@ async def _generar_recomendacion(pid,uso,forzar=False):
         motivo=(str(exc) if isinstance(exc,ia.IAConexionInterrumpida) else
                 "La IA no devolvió una recomendación compatible con las evidencias. Puedes reintentar sin repetir la verificación.")
         resultado={"estado":"error","huella":firma,"motivo":motivo}
+    if await _pausa(pid):
+        return
     await store.update(pid,recomendacion_ia=resultado,uso=uso)
 
 
@@ -373,6 +377,16 @@ async def _persistir_cierre_tecnico(pid, revision_id, informe, validacion_ia):
         return revision_final
 
     return await store.mutate(pid,cerrar)
+async def reanudar_proteccion(pid):
+    """Resume a paused qualification/protection run from persisted evidence."""
+    p=store.get_project(pid)
+    try:
+        with ia.conexion(p.get("conexion")),ia.presupuesto(p["uso"]):
+            await proteger(pid,p.get("proteccion_fuentes") or [],p["requisitos"],categorias.CATEGORIAS[p["categoria"]],p["uso"],usar_modelo=True)
+    except Exception as exc:
+        await _fallo(pid,"Evaluador",exc)
+
+
 
 
 async def reintentar_proteccion(pid):
@@ -447,6 +461,8 @@ async def _buscar_y_proteger(pid,req,cat,uso):
         if store.get_project(pid).get("investigacion_detener"):
             raise ValueError("Investigación detenida por el usuario. Puedes retomarla desde la evidencia guardada.")
     inv=await investigador.investigar(req,cat,estado=estado,progreso=progreso,spari=bool(p.get("spari")))
+    if await _pausa(pid):
+        return
     await store.update(pid,busqueda_informe=inv["estadisticas"],uso=uso,cobertura_spari=inv.get("cobertura_spari"))
     await _evento(pid,"Investigador","listo",
         f"{len(inv['repos'])} proyectos encontrados · {len(inv['consultas'])} intentos de búsqueda en GitHub. Investigación concluida por la IA.",
@@ -454,6 +470,8 @@ async def _buscar_y_proteger(pid,req,cat,uso):
     # An empty research result is honest, not an invented candidate.
     await store.update(pid,etapa_orquestacion="proteccion",proteccion_fuentes=inv["repos"],estado_calificacion=evaluador.calificacion.nuevo_estado(),proteccion_reintento=False,proteccion_forzar=False,investigacion_reintento=False)
     await proteger(pid,inv["repos"],req,cat,uso,usar_modelo=True)
+    if store.get_project(pid).get("status")=="pausado":
+        return
 
 async def reintentar_investigacion(pid):
     p=store.get_project(pid)
@@ -592,7 +610,8 @@ async def _tarea(pid, tid, estado):
 
 async def _pausa(pid):
     if store.get_project(pid).get("pausa_solicitada"):
-        await _evento(pid,"Orquestador","esperando","Pausado en un punto seguro. Puedes retomar la construcción.")
+        etapa=store.get_project(pid).get("etapa_orquestacion") or "proceso"
+        await _evento(pid,"Orquestador","esperando",f"Pausado en un punto seguro de {etapa}. Puedes retomar el proceso.")
         await store.update(pid,status="pausado",pausa_solicitada=False)
         return True
     return False

@@ -281,11 +281,15 @@ def cobertura(p):
     def tiene_nota(n):
         if n in candidatos:
             return calificada(candidato(n))
-        # Mientras se crean las fichas, solo cuentan notas de la versión investigada.
-        commit = commits.get(n)
-        if not commit or (fuentes[n].get("commit") or commit) != commit:
+        # Mientras se crean las fichas, cuentan las valoraciones guardadas salvo versión distinta.
+        nota = notas.get(n)
+        if not nota:
             return False
-        return calificada({"calificacion":{"estado":"evaluada", **(notas.get(n) or {})}})
+        commit = commits.get(n)
+        esperado = fuentes.get(n, {}).get("commit")
+        if commit and esperado and commit != esperado:
+            return False
+        return calificada({"calificacion":{"estado":"evaluada", **nota}})
     calificados = sum(tiene_nota(n) for n in nombres)
     concluyentes = sum((candidato(n).get("seguridad") or {}).get("estado") in CONCLUYENTES for n in nombres)
     bloqueados = sum((candidato(n).get("seguridad") or {}).get("estado") == "bloqueado" for n in nombres)

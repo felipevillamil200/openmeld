@@ -214,9 +214,12 @@ class AntigravityLocal(ProveedorCLI):
 
     def comando(self,system,prompt,schema,max_tokens,modelo=None):
         texto = system + "\n\n" + prompt + "\nDevuelve exclusivamente el objeto JSON solicitado, sin usar herramientas."
+        # Large Califica prompts must travel through stdin. Antigravity documents
+        # stream-json for this mode; putting the whole dossier in --print can hit
+        # the Windows command-line limit and surface as an "argumentos" error.
         return [self.binario(),*(["--model",modelo] if modelo else []),"--mode","plan","--sandbox","--settings",json.dumps(_SETTINGS),
-                "--disable-slash-commands","--print-timeout","0s","--output-format","json",
-                "--json-schema",json.dumps(schema.model_json_schema()),"--print",texto],None
+                "--disable-slash-commands","--print-timeout","0s","--input-format","stream-json","--output-format","stream-json",
+                "--json-schema",json.dumps(schema.model_json_schema())],texto
 
     def extraer(self,salida,schema):
         d = json.loads(salida)
@@ -259,9 +262,9 @@ class AntigravityLocal(ProveedorCLI):
                 raise ErrorEjecucionCLI(("autenticacion",))
             from ..telemetria import medir
             with medir("proceso_inferencia"):
-                return await ejecutar(lambda: self._inferir(sid,argv,schema))
+                return await ejecutar(lambda: self._inferir(sid,argv,schema,prompt))
 
-    async def _inferir(self,sid,argv,schema):
+    async def _inferir(self,sid,argv,schema,prompt=None):
         # agy supports file paths for --settings and --json-schema. Avoid
         # Windows command-line quoting and size issues with complex schemas.
         workspace = self._workspace(sid)
@@ -275,17 +278,49 @@ class AntigravityLocal(ProveedorCLI):
             cmd = list(argv)
             cmd[cmd.index("--settings")+1] = str(settings)
             cmd[cmd.index("--json-schema")+1] = str(formato)
-            return await self._ejecutar_inferencia(sid,cmd,schema,workspace)
+            return await self._ejecutar_inferencia(sid,cmd,schema,workspace,prompt)
 
-    async def _ejecutar_inferencia(self,sid,argv,schema,workspace):
+    async def _ejecutar_inferencia(self,sid,argv,schema,workspace,prompt=None):
+        entrada = None if prompt is None else (json.dumps({"event":"user","message":{"content":prompt}},ensure_ascii=False)+"\n").encode("utf-8")
         p = await asyncio.create_subprocess_exec(*argv,env=self.entorno(sid),
-                cwd=str(workspace),stdin=asyncio.subprocess.DEVNULL,
+                cwd=str(workspace),stdin=asyncio.subprocess.PIPE if entrada is not None else asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
         try:
-            out,err = await asyncio.wait_for(p.communicate(),TIMEOUT_LLAMADA)
+            if entrada is None:
+                out,err = await asyncio.wait_for(p.communicate(),TIMEOUT_LLAMADA)
+            else:
+                out,err = await asyncio.wait_for(p.communicate(input=entrada),TIMEOUT_LLAMADA)
             if p.returncode != 0:
                 raise ErrorEjecucionCLI(diagnostico.cli_fallo(err, out))
-            return self.extraer(out.decode("utf-8"),schema)
+            texto=out.decode("utf-8")
+            # stream-json has appeared with both event:"result" and
+            # type:"result" envelopes across Antigravity CLI versions. Keep only
+            # the final result; never validate the complete NDJSON transcript.
+            if "\n" in texto.strip():
+                resultados=[]
+                for linea in texto.splitlines():
+                    try:
+                        evento=json.loads(linea)
+                    except json.JSONDecodeError:
+                        continue
+                    marca=evento.get("event") or evento.get("type") or evento.get("kind")
+                    if marca!="result":
+                        continue
+                    resultado=evento.get("result")
+                    if resultado is None:
+                        resultado=evento.get("response")
+                    if resultado is None and "structured_output" in evento:
+                        resultado={"status":"SUCCESS","structured_output":evento["structured_output"],"usage":evento.get("usage") or {}}
+                    if isinstance(resultado,dict):
+                        # Some versions return the payload itself; others return
+                        # the usual SUCCESS envelope.
+                        if "status" in resultado or "response" in resultado or "structured_output" in resultado:
+                            resultados.append(resultado)
+                        else:
+                            resultados.append({"status":"SUCCESS","structured_output":resultado,"usage":evento.get("usage") or {}})
+                if resultados:
+                    texto=json.dumps(resultados[-1],ensure_ascii=False)
+            return self.extraer(texto,schema)
         except asyncio.TimeoutError:
             raise ErrorEjecucionCLI(("timeout",)) from None
         except ErrorEjecucionCLI:

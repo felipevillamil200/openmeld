@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 from .. import ia
 from . import spari as reuse
-from ..herramientas import github_investigacion as gh
+from ..herramientas import github_investigacion as gh, diagnostico_github
 
 # Technical window/concurrency only. No cumulative research or candidate limit.
 VENTANA_LOTE = 6
@@ -459,6 +459,7 @@ async def _investigar(requisitos,categoria,s,progreso,*,spari,scope):
         if d.accion=="buscar":
             nuevos=0
             for c in r.get("repos",[]):
+                c = {**c, "diagnostico_github": diagnostico_github.crear(c, requisitos)}
                 if c["repo"] not in s["repos"]:
                     s["repos"][c["repo"]]=c
                     nuevos+=1

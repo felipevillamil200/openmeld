@@ -190,6 +190,7 @@ export interface Proyecto {
   puede_generar_recomendacion?:boolean;
   verificaciones_pendientes?:number;
   calificaciones_pendientes?:string[];
+  calificacion_avance?:{calificados:number;total:number;finalizada:boolean};
   fuentes_admisibles_recomendacion?:string[];
   solo_complementos?:string[];
   ampliacion_disponible?:{verificar:number;evaluar:number}|null;

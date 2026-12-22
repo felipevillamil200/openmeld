@@ -100,7 +100,7 @@ def load() -> None:
         # Historical blocking results remain historical; offer a fresh stage-4 review.
         if p.get("status")=="esperando_aprobacion" and p.get("proteccion_fuentes") and not (p.get("plan_integracion") or {}).get("aprobado") and (p.get("revision_evidencias") or {}).get("estado") != "completada" and any(r.get("nombre")=="GuardDog" and r.get("estado")=="bloqueado" for c in p.get("candidatos",[]) for r in (c.get("seguridad") or {}).get("pruebas",[])):
             p["proteccion_reintento"]=True
-    if migrados:
+    if migrados or _compactar_todos():
         if not usa_supabase():
             _save()
         else:
@@ -122,30 +122,36 @@ def load() -> None:
                                 project.get("id"), exc)
 
 
+import threading
+
+_save_lock = threading.Lock()
+
+
 def _save() -> None:
-    DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = DATA_FILE.with_suffix(".tmp")
-    with tmp.open("w",encoding="utf-8") as f:
-        json.dump(_db,f,ensure_ascii=False,indent=1)
-        f.flush()
-        os.fsync(f.fileno())
-    # Keep the last valid database before replacing it, so a failed reload
-    # or interrupted write has a recoverable local snapshot.
-    respaldo = DATA_FILE.with_suffix(".bak")
-    if DATA_FILE.exists():
-        shutil.copy2(DATA_FILE, respaldo)
-    # Windows readers/antivirus can briefly deny an atomic replacement.
-    # Keep the previous valid JSON intact and retry only sharing/access
-    # conflicts, not arbitrary filesystem failures. Persistent denial fails.
-    import time
-    for intento in range(7):
-        try:
-            tmp.replace(DATA_FILE)
-            break
-        except PermissionError as exc:
-            if os.name != "nt" or getattr(exc, "winerror", None) not in (5, 32, 33) or intento == 6:
-                raise
-            time.sleep(min(0.05 * (2 ** intento), 0.4))
+    with _save_lock:
+        DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = DATA_FILE.with_name(f"{DATA_FILE.stem}.{os.getpid()}.{threading.get_ident()}.tmp")
+        with tmp.open("w", encoding="utf-8") as f:
+            json.dump(_db, f, ensure_ascii=False, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        # Keep the last valid database before replacing it, so a failed reload
+        # or interrupted write has a recoverable local snapshot.
+        respaldo = DATA_FILE.with_suffix(".bak")
+        if DATA_FILE.exists():
+            shutil.copy2(DATA_FILE, respaldo)
+        # Windows readers/antivirus can briefly deny an atomic replacement.
+        # Keep the previous valid JSON intact and retry only sharing/access
+        # conflicts, not arbitrary filesystem failures. Persistent denial fails.
+        import time
+        for intento in range(7):
+            try:
+                tmp.replace(DATA_FILE)
+                break
+            except PermissionError as exc:
+                if os.name != "nt" or getattr(exc, "winerror", None) not in (5, 32, 33) or intento == 6:
+                    raise
+                time.sleep(min(0.05 * (2 ** intento), 0.4))
 
 
 async def _supabase(metodo: str, tabla: str, cuerpo: dict, preferir: str) -> None:
@@ -224,26 +230,64 @@ async def put_project(project: dict) -> None:
         _db["projects"][project["id"]] = project
         if project.get("slug"):
             _db["slugs"][project["slug"]] = project["id"]
-        _save()
+        await asyncio.to_thread(_save)
         _copiar(project)
 
 
 async def update(project_id: str, **fields: Any) -> dict:
     async with _lock:
-        project = _db["projects"][project_id]
+        project = _db["projects"].get(project_id)
+        if project is None:
+            return {}
         project.update(fields)
         if project.get("slug"):
             _db["slugs"][project["slug"]] = project_id
-        _save()
+        await asyncio.to_thread(_save)
         _copiar(project)
         return project
 
 
+def _es_snapshot_proteccion(event: dict) -> bool:
+    return (event.get("agente") == "Protección"
+            and event.get("estado") == "trabajando"
+            and isinstance((event.get("datos") or {}).get("proteccion"), dict))
+
+
+def _compactar_proteccion(events: list[dict]) -> bool:
+    """Keep only the latest Protección progress snapshot without shrinking len(events) for SSE."""
+    cambio = False
+    visto = False
+    for ev in reversed(events):
+        if _es_snapshot_proteccion(ev):
+            if visto:
+                ev["datos"] = None
+                cambio = True
+            else:
+                visto = True
+    return cambio
+
+
+def _compactar_todos() -> bool:
+    cambio = False
+    for p in _db["projects"].values():
+        evs = p.get("events")
+        if isinstance(evs, list) and _compactar_proteccion(evs):
+            cambio = True
+    return cambio
+
+
 async def add_event(project_id: str, event: dict) -> None:
     async with _lock:
-        project = _db["projects"][project_id]
+        project = _db["projects"].get(project_id)
+        if project is None:
+            return
+        if _es_snapshot_proteccion(event):
+            for prev in reversed(project["events"]):
+                if _es_snapshot_proteccion(prev):
+                    prev["datos"] = None
+                    break
         project["events"].append(event)
-        _save()
+        await asyncio.to_thread(_save)
         _copiar(project)
         if usa_supabase():
             _en_segundo_plano(_supabase("POST", "project_events", {
@@ -254,9 +298,12 @@ async def add_event(project_id: str, event: dict) -> None:
 async def mutate(project_id: str, fn) -> Any:
     """Aplica fn(project) bajo el candado y guarda. Devuelve lo que devuelva fn."""
     async with _lock:
-        result = fn(_db["projects"][project_id])
-        _save()
-        _copiar(_db["projects"][project_id])
+        project = _db["projects"].get(project_id)
+        if project is None:
+            return None
+        result = fn(project)
+        await asyncio.to_thread(_save)
+        _copiar(project)
         return result
 
 class EliminacionOcupada(Exception):
@@ -272,9 +319,12 @@ async def eliminar_proyecto(pid: str, sid: str, despliegues_activos: set[str] | 
         p = _db["projects"].get(pid)
         if not p or not sesiones.misma_instalacion((p.get("conexion") or {}).get("sesion"), sid):
             raise KeyError(pid)
-        if p.get("status") in ("trabajando", "eliminando") or (despliegues_activos is not None and pid in despliegues_activos):
-            raise EliminacionOcupada("El proyecto está en proceso. Actualiza el historial cuando termine.")
+        if p.get("status") == "eliminando" or (despliegues_activos is not None and pid in despliegues_activos):
+            raise EliminacionOcupada("El proyecto ya está siendo eliminado o desplegado. Intenta de nuevo en un momento.")
         anterior = p.get("status")
+        if anterior == "trabajando":
+            p["pausa_solicitada"] = True
+            p["investigacion_detener"] = True
         p["status"] = "eliminando"
         slugs = {k:v for k,v in _db["slugs"].items() if v == pid}
         try:
@@ -316,11 +366,14 @@ async def mover_a_papelera(pid: str, sid: str, despliegues_activos: set[str] | N
         p = _db["projects"].get(pid)
         if not p or p.get("eliminado_en") or not sesiones.misma_instalacion((p.get("conexion") or {}).get("sesion"), sid):
             raise KeyError(pid)
-        if p.get("status") in ("trabajando", "eliminando") or (despliegues_activos is not None and pid in despliegues_activos):
-            raise EliminacionOcupada("El proyecto está en proceso. Actualiza el historial cuando termine.")
+        if p.get("status") == "eliminando" or (despliegues_activos is not None and pid in despliegues_activos):
+            raise EliminacionOcupada("El proyecto ya está siendo eliminado o desplegado. Intenta de nuevo en un momento.")
+        if p.get("status") == "trabajando":
+            p["pausa_solicitada"] = True
+            p["investigacion_detener"] = True
         p["eliminado_en"] = datetime.now(timezone.utc).isoformat()
-        p["estado_antes_de_papelera"] = p.get("status")
-        _save()
+        p["estado_antes_de_papelera"] = "pausado" if p.get("status") == "trabajando" else p.get("status")
+        await asyncio.to_thread(_save)
         _copiar(p)
 
 

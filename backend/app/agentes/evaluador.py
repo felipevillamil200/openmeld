@@ -4,12 +4,13 @@ import copy
 import hashlib
 import json
 import logging
+import os
 import httpx
 import re
 from datetime import datetime, timezone
 from datetime import date
 
-from ..herramientas import github, licencias
+from ..herramientas import github, licencias, diagnostico_github
 from ..validacion import preflight
 from . import calificacion
 
@@ -177,17 +178,23 @@ def actualizar_estados_reuso(fichas):
                 for nombre in d["repos"]]
 
 
-async def evaluar(candidatos: list[dict], requisitos: dict, categoria: dict, progreso=None, usar_modelo=True, estado_calificacion=None, progreso_calificacion=None, *, spari=False, trasplante=False, contexto_investigacion=None, diagnosticos_previos=None, guardar_diagnostico=None, forzar_diagnostico=False, verificar_todos=False) -> dict:
+async def evaluar(candidatos: list[dict], requisitos: dict, categoria: dict, progreso=None, usar_modelo=True, estado_calificacion=None, progreso_calificacion=None, *, spari=False, trasplante=False, contexto_investigacion=None, diagnosticos_previos=None, guardar_diagnostico=None, forzar_diagnostico=False, verificar_todos=False, debe_pausar=None) -> dict:
     from .. import auditoria_evidencias as audit
     firma = audit.politica() if diagnosticos_previos is not None or guardar_diagnostico else None
     estado = estado_calificacion
     # Build metadata before inspecting the pinned source archives.
     # Metadata is a preliminary fact sheet, never a manifest/stack verification.
     fichas = [_ficha_datos({**c, "commit": (estado or {}).get("commits", {}).get(c["repo"], c.get("commit"))}, categoria) for c in candidatos]
+    # GitHub diagnosis is deterministic triage. It gives the Evaluator a compact
+    # evidence dossier before any IA turn; it never claims functional proof.
+    for ficha in fichas:
+        ficha["diagnostico_github"] = diagnostico_github.crear(ficha, requisitos)
+
     if usar_modelo:
         estado = await calificacion.calificar(fichas, requisitos, estado, progreso_calificacion,
                                              spari=spari, contexto_investigacion=contexto_investigacion,
-                                             exigir_cobertura_completa=contexto_investigacion is not None)
+                                             exigir_cobertura_completa=contexto_investigacion is not None,
+                                              debe_pausar=debe_pausar)
     con_modelo = bool(estado and estado.get("finalizada") and estado.get("valoraciones"))
     for f in fichas:
         v = (estado or {}).get("valoraciones", {}).get(f["repo"])
@@ -217,6 +224,8 @@ async def evaluar(candidatos: list[dict], requisitos: dict, categoria: dict, pro
     # unrelated discoveries remain visible without being auto-recommended.
     modelo_finalizado=bool(estado and estado.get("finalizada"))
     shortlist = [f for f in fichas if verificar_todos or _objetivo_diagnostico(f,modelo_finalizado)]
+    # Prioritize admissible, relevant candidates first without skipping any repo.
+    shortlist.sort(key=lambda f: (bool(f.get("excluido")), not _candidata_reutilizacion(f, modelo_finalizado), not f["calificacion"].get("priorizar", False), -f["puntos"]))
     resumen={"estado":"analizando","total":len(fichas),"repositorios":[
         {"repo":f["repo"],"estado":"espera",
          "detalle":("Licencia no admitida para reutilización; el diagnóstico no cambia esa restricción." if f["excluido"] else
@@ -225,9 +234,17 @@ async def evaluar(candidatos: list[dict], requisitos: dict, categoria: dict, pro
                     "Diagnóstico de una fuente pertinente, aunque el Evaluador no la priorizó." if modelo_finalizado and not f["calificacion"].get("priorizar") else ""),
          "controles":[{"id":id,"nombre":nombre,"estado":"espera","detalle":""}
         for id,nombre in preflight.CONTROLES]} for f in shortlist]}
-    async def publicar():
-        if progreso is not None:await progreso(copy.deepcopy(resumen))
-    await publicar()
+    ultimo_publish = 0.0
+    async def publicar(forzar=False):
+        nonlocal ultimo_publish
+        if progreso is None:
+            return
+        ahora = asyncio.get_running_loop().time()
+        if not forzar and resumen.get("estado") != "finalizada" and (ahora - ultimo_publish) < 0.8:
+            return
+        ultimo_publish = ahora
+        await progreso(copy.deepcopy(resumen))
+    await publicar(forzar=True)
     async def verificar(f):
         fila=next(r for r in resumen["repositorios"] if r["repo"]==f["repo"])
         fila["estado"]="analizando"
@@ -237,6 +254,8 @@ async def evaluar(candidatos: list[dict], requisitos: dict, categoria: dict, pro
             item.update(estado=estado,detalle=(r or {}).get("detalle",""))
             if r:item["nombre"]=r["nombre"]
             await publicar()
+        # Initialize before the try: early failures must still record diagnostics.
+        previo = (diagnosticos_previos or {}).get(f["repo"])
         try:
             sha = f.get("commit") or await github.commit(f["repo"], f["rama"])
             if not re.fullmatch(r"[a-f0-9]{40}",sha):raise ValueError("Commit no verificable")
@@ -361,9 +380,15 @@ async def evaluar(candidatos: list[dict], requisitos: dict, categoria: dict, pro
                 registro["fecha"]=diagnosticos_previos[f["repo"]]["fecha"]
             await guardar_diagnostico(registro)
         await publicar()
-    # Sequential to avoid competing for scanner DB locks.
-    for f in shortlist:
-        await verificar(f)
+    # Run a bounded pool: scanners remain isolated per repository while
+    # independent repositories progress together. Default 5 speeds up I/O
+    # (downloads/OSV) without dropping any control.
+    concurrencia = max(1, min(8, int(os.getenv("OPENMELD_VERIFICADOR_CONCURRENCIA", "5"))))
+    semaforo = asyncio.Semaphore(concurrencia)
+    async def verificar_limitada(f):
+        async with semaforo:
+            await verificar(f)
+    await asyncio.gather(*(verificar_limitada(f) for f in shortlist))
     if spari:
         actualizar_estados_reuso(fichas)
     aptos = [f for f in fichas if f["sugerida"] and not preflight.bloqueo_seleccion(f)]

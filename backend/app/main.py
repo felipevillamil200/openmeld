@@ -345,6 +345,13 @@ async def eliminar_definitivamente(pid: str, request: Request):
 def ver(pid: str):
     p = _proyecto(pid)
     publico = {k: v for k, v in p.items() if k not in ("events", "conexion", "planes_previos", "proteccion_fuentes","contexto_entrevista","ajuste_pendiente","ejecucion_informe","busqueda_informe","estado_investigacion","estado_calificacion","estado_planificacion","investigaciones_previas","estado_edicion","auditoria_fuentes","proteccion_forzar","evaluaciones_piezas","revision_evidencias")}
+    estado_cal = p.get("estado_calificacion")
+    if isinstance(estado_cal, dict):
+        publico["calificacion_avance"] = {
+            "calificados": len(estado_cal.get("valoraciones") or {}),
+            "total": len(p.get("proteccion_fuentes") or p.get("candidatos") or []),
+            "finalizada": bool(estado_cal.get("finalizada")),
+        }
     from .agentes import evaluador, recomendacion
     publico.pop("recomendacion_ia",None)
     if p.get("status") in ("esperando_aprobacion","orquestacion") or p.get("etapa_orquestacion")=="recomendacion":
@@ -881,8 +888,8 @@ async def confirmar_plan(pid:str,body:ConfirmacionPlan,request:Request,tasks:Bac
 async def pausar_plan(pid:str,request:Request):
     _dueno_orquestacion(_proyecto(pid),request)
     def pausar(p):
-        if p["status"]!="trabajando" or p.get("etapa_orquestacion")!="construccion":
-            raise HTTPException(409,"No hay construcción en curso.")
+        if p["status"]!="trabajando" or p.get("etapa_orquestacion") not in ("investigacion","proteccion","recomendacion","plan","construccion"):
+            raise HTTPException(409,"No hay un proceso activo para pausar.")
         p["pausa_solicitada"]=True
     await _mutar_orquestacion(pid,pausar)
     return {"ok":True}
@@ -898,6 +905,22 @@ async def retomar_plan(pid:str,request:Request,tasks:BackgroundTasks):
     async with _lock_retomar:
         original=_proyecto(pid)
         _dueno_orquestacion(original,request)
+        if (original.get("status") in ("pausado","error")
+                and original.get("etapa_orquestacion") in ("investigacion","proteccion","recomendacion")
+                and not (original.get("plan_integracion") or {}).get("aprobado")):
+            etapa=original.get("etapa_orquestacion")
+            def retomar_etapa(p):
+                if p.get("status") not in ("pausado","error") or p.get("etapa_orquestacion")!=etapa:
+                    raise HTTPException(409,"El proceso cambió; actualiza la pantalla e inténtalo de nuevo.")
+                if p.get("uso",{}).get("agotado"):
+                    raise HTTPException(409,"El presupuesto de tokens está agotado.")
+                p.update(status="trabajando",pausa_solicitada=False,error=None)
+            await _mutar_orquestacion(pid,retomar_etapa)
+            if etapa=="investigacion": tasks.add_task(orquestador.reintentar_investigacion,pid)
+            elif etapa=="proteccion": tasks.add_task(orquestador.reanudar_proteccion,pid)
+            else: tasks.add_task(orquestador.actualizar_recomendacion,pid,True)
+            return {"ok":True,"etapa":etapa}
+
         plan=original.get("plan_integracion")
         if original["status"] not in ("pausado","error") or not plan or not plan.get("aprobado"):
             raise HTTPException(409,"No hay un plan aprobado por retomar.")

@@ -177,8 +177,8 @@ export default function HistorialProyectos() {
               <span className="flex shrink-0 items-center gap-1 text-xs font-medium">{p.status==="listo"?"Ver":"Abrir"}<ArrowRight className="size-3.5" aria-hidden="true"/></span>
             </Link>
             <button type="button" className="om-history-delete" aria-label={`Eliminar proyecto: ${titulo(p)}`}
-              disabled={p.status==="trabajando" || eliminando}
-              title={p.status==="trabajando"?"No se puede eliminar mientras está en proceso":"Eliminar proyecto"}
+              disabled={eliminando}
+              title="Eliminar proyecto"
               onClick={e=>{disparador.current=e.currentTarget;setErrorBorrado("");setConfirmar(p);}}>
               <Trash2 className="size-4 shrink-0" aria-hidden="true"/> <span>Eliminar</span>
             </button>
@@ -193,7 +193,7 @@ export default function HistorialProyectos() {
       onCancel={e=>{e.preventDefault();if(!eliminando)cerrar();}}>
       <h2 id="om-delete-title" className="text-lg font-semibold">¿Eliminar este proyecto?</h2>
       <p className="mt-2 break-words text-sm font-medium">{titulo(confirmar)}</p>
-      <p id="om-delete-desc" className="mt-2 text-sm text-muted-foreground">El proyecto se moverá a la papelera. Podrás restaurarlo después desde el historial; no se borrará definitivamente todavía. Las copias que hayas descargado o publicado fuera de OpenMeld no se eliminarán.</p>
+      <p id="om-delete-desc" className="mt-2 text-sm text-muted-foreground">{confirmar.status==="trabajando"?"El proceso en curso se detendrá y el proyecto se moverá a la papelera. ":"El proyecto se moverá a la papelera. "}Podrás restaurarlo o eliminarlo definitivamente desde la papelera. Las copias que hayas descargado o publicado fuera de OpenMeld no se eliminarán.</p>
       {errorBorrado && <p role="alert" className="mt-3 text-sm text-destructive">{errorBorrado}</p>}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <button type="button" autoFocus className="om-history-toggle" disabled={eliminando} onClick={()=>cerrar()}>Cancelar</button>

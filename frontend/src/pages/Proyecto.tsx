@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, ArrowUp, BadgeCheck, Check, ChevronDown, Copy, Download, Hand, LoaderCircle, MessageCircle, Paintbrush, RotateCw, Scale, Search, ShieldCheck, Sparkles, Workflow, type LucideIcon } from "lucide-react";
 import OrquestacionProyecto from "@/components/OrquestacionProyecto";
+import ConectarIA from "@/components/ConectarIA";
 import InformeEjecucion from "@/components/InformeEjecucion";
 import { OpenMeldMark } from "@/components/OpenMeldMark";
 import { GitHubSessionBadge, GitHubStarLink } from "@/components/SiteChrome";
@@ -91,7 +92,17 @@ function pasoDe(agente: string) {
   return PASOS.findIndex((p) => p.agentes.includes(agente));
 }
 
-function pasoActivo(eventos: EventoAgente[], status: string) {
+function pasoDeEtapa(etapa?: string | null) {
+  if (etapa === "entrevista") return indice("entender");
+  if (etapa === "investigacion") return indice("buscar");
+  if (etapa === "proteccion") return indice("proteger");
+  if (etapa === "recomendacion") return indice("elegir");
+  if (etapa === "plan") return indice("orquestar");
+  if (etapa === "construccion") return indice("adaptar");
+  return -1;
+}
+
+function pasoActivo(eventos: EventoAgente[], status: string, etapa?: string | null) {
   if (status === "listo") return PASOS.length;
   if (status === "entrevista") return indice("entender");
   if (status === "esperando_aprobacion") return indice("elegir");
@@ -99,7 +110,8 @@ function pasoActivo(eventos: EventoAgente[], status: string) {
   if (status === "pausado") return indice("adaptar");
   if (status === "error") {
     const err = [...eventos].reverse().find((e) => e.estado === "error");
-    return Math.max(0, err ? pasoDe(err.agente) : 0);
+    const idx = err ? pasoDe(err.agente) : pasoDeEtapa(etapa);
+    return Math.max(0, idx >= 0 ? idx : pasoDeEtapa(etapa));
   }
   for (let i = eventos.length - 1; i >= 0; i--) {
     const idx = pasoDe(eventos[i].agente);
@@ -214,6 +226,17 @@ export default function Proyecto() {
     };
     setEventos([]);
     // Show the pinned engine/model while the agents are still working.
+    // SSE puede quedarse silencioso durante un turno largo del modelo; refrescamos el estado persistido.
+    const intervaloEstado = window.setInterval(() => {
+      void api.proyecto(id).then(p => {
+        // El SSE puede cerrarse por una reconexión; el polling debe seguir
+        // sincronizando el estado persistido aunque la conexión ya haya terminado.
+        if (!vigente) return;
+        setProyecto(p);
+        if (p.events?.length) setEventos(p.events);
+      }).catch(() => { /* SSE sigue siendo el canal principal. */ });
+    }, 3000);
+
     void api.proyecto(id).then(p=>{
       if(!vigente||terminado)return;
       if(p.status==="esperando_aprobacion"){
@@ -222,7 +245,7 @@ export default function Proyecto() {
         fuente.close();
         streamActivo.current=false;
         guardar(p,true);
-      }else guardar(p,false);
+      }else guardar(p,p.status!=="trabajando");
     }).catch(e=>{if(!terminado)fallar(e);});
     fuente.onmessage = (m) => {
       if(!vigente||terminado)return;
@@ -231,7 +254,7 @@ export default function Proyecto() {
     };
     fuente.addEventListener("fin", cargar);
     fuente.onerror = cargar;
-    return () => { vigente = false; fuente.close(); streamActivo.current=false; };
+    return () => { vigente = false; window.clearInterval(intervaloEstado); fuente.close(); streamActivo.current=false; };
   }, [id, ronda]);
 
   const nombre = proyecto?.requisitos?.nombre_negocio;
@@ -263,7 +286,7 @@ export default function Proyecto() {
     },2500);
     return ()=>{vigente=false;window.clearInterval(reloj);};
   },[id,status,proyecto?.etapa_orquestacion,!!proyecto]);
-  const activo = status==="trabajando"&&proyecto?.etapa_orquestacion==="recomendacion"?indice("elegir"):status==="trabajando"&&proyecto?.etapa_orquestacion==="plan"?indice("orquestar"):pasoActivo(eventos, status);
+  const activo = status==="trabajando"&&proyecto?.etapa_orquestacion==="recomendacion"?indice("elegir"):status==="trabajando"&&proyecto?.etapa_orquestacion==="plan"?indice("orquestar"):pasoActivo(eventos, status, proyecto?.etapa_orquestacion);
   const proteccion=resumenProteccion(eventos,proyecto);
   const enRecomendacion=status==="trabajando" && proyecto?.etapa_orquestacion==="recomendacion";
   const mostrarCobertura=["buscar","calificar","proteger","elegir"].includes(PASOS[activo]?.id) && status!=="entrevista";
@@ -358,6 +381,8 @@ export default function Proyecto() {
 
         <h1>{enRecomendacion?"La IA está preparando tus opciones":!proyecto && errorCarga ? "No pudimos abrir tu proyecto" : status==="listo" && (proyecto?.resultado_funcional==="revision" || proyecto?.aceptacion?.some(c=>c.estado==="pendiente_revision")) ? "Tu construcción está lista para revisar" : TITULOS[status] ?? "Tu proyecto"}</h1>
 
+        {proyecto && status!=="listo" && status!=="entrevista" && <ControlProceso proyecto={proyecto} alCambiar={seguir}/>}
+
         {errorCarga && <section className="om-orq-box" role="alert">
           <p className="om-error">{proyecto ? "No se pudo actualizar el proyecto. " : ""}{errorCarga}</p>
           {proyecto && <p className="om-nota">Mostramos el último estado conocido.</p>}
@@ -438,18 +463,17 @@ export default function Proyecto() {
             </>}
 
             {proyecto?.status === "listo" && <Entrega proyecto={proyecto} />}
-            {status === "trabajando" && proyecto?.etapa_orquestacion!=="recomendacion" && <>{PASOS[activo]?.id==="proteger"?<ProteccionPanel resumen={proteccion}/>:<EscenaTrabajo paso={activo} proyecto={proyecto} />}{proyecto?.etapa_orquestacion==="construccion" && <ControlConstruccion proyecto={proyecto} alCambiar={seguir}/>}</>}
+            {status === "trabajando" && proyecto?.etapa_orquestacion!=="recomendacion" && <>{PASOS[activo]?.id==="proteger"?<ProteccionPanel resumen={proteccion}/>:<EscenaTrabajo paso={activo} proyecto={proyecto} />}</>}
             {status==="trabajando" && proyecto?.etapa_orquestacion==="plan" && <div className="om-acciones">
               <button type="button" className="om-btn-suave" disabled={cancelandoOrquestacion} onClick={()=>void cancelarOrquestacion()}>
                 {cancelandoOrquestacion?"Cancelando planificación…":"Cancelar y cambiar selección"}
               </button>
               {errorOrquestacion&&<p role="alert" className="om-error">{errorOrquestacion}</p>}
             </div>}
-            {proyecto && (status==="pausado" || status==="error" && proyecto.plan_integracion?.aprobado) && <ControlConstruccion proyecto={proyecto} alCambiar={seguir}/>}
+
             {proyecto?.plan_integracion?.esquema===2 && (status==="error" || status==="listo" && proyecto.resultado_funcional==="revision") && <RevisarPlan proyecto={proyecto} alCambiar={seguir}/> }
             {status==="error" && proyecto?.proteccion_reintento && proyecto.etapa_orquestacion==="proteccion" && <>
-              {PASOS[activo]?.id==="calificar"?<p className="om-nota">La calificación se interrumpió. Puedes continuar desde las valoraciones guardadas.</p>:<ProteccionPanel resumen={proteccion} interrumpida/>}
-              <button type="button" className="om-btn-suave" disabled={reintentando} onClick={()=>void reintentar()}>Reintentar revisión pendiente</button>
+              {PASOS[activo]?.id==="calificar"?<p className="om-nota">La calificación se interrumpió. Usa «Retomar proceso» en el panel superior para continuar desde las valoraciones guardadas.</p>:<ProteccionPanel resumen={proteccion} interrumpida/>}
               {errorProteccion&&<p role="alert" className="om-error">{errorProteccion}</p>}
             </>}
             {status === "error" && (proyecto?.puede_retomar_entrevista ? <RetomarEntrevista proyecto={proyecto} alResponder={seguir}/> : <p className="om-error" role="alert">{error?.mensaje || proyecto?.error || "Algo se detuvo."}</p>)}
@@ -531,6 +555,78 @@ function RevisarPlan({proyecto,alCambiar}:{proyecto:P;alCambiar:()=>void}){
     {error&&<p role="alert" className="om-error">{error}</p>}
   </div>
 }
+function ControlProceso({proyecto,alCambiar}:{proyecto:P;alCambiar:()=>void}){
+  const [ocupado,setOcupado]=useState(false);
+  const [error,setError]=useState("");
+  const [guardado,setGuardado]=useState("");
+  const [proveedor,setProveedor]=useState(proyecto.proveedor_ia || "");
+  const [modelo,setModelo]=useState(proyecto.modelo_ia || "");
+  const trabajando=proyecto.status==="trabajando";
+  const etapa=proyecto.etapa_orquestacion || "proceso";
+  const pausables=["investigacion","proteccion","recomendacion","plan","construccion"].includes(etapa);
+  const nombreEtapa=etapa==="proteccion" ? "Califica / Verifica" : etapa==="investigacion" ? "Investigación" : etapa==="recomendacion" ? "Recomendación" : etapa==="construccion" ? "Construcción" : etapa;
+
+  useEffect(()=>{
+    setProveedor(proyecto.proveedor_ia || "");
+    setModelo(proyecto.modelo_ia || "");
+  },[proyecto.proveedor_ia,proyecto.modelo_ia]);
+
+  async function pausarORetomar(){
+    setOcupado(true);setError("");setGuardado("");
+    try{
+      if(trabajando) await api.pausarPlan(proyecto.id);
+      else await api.retomarPlan(proyecto.id);
+      alCambiar();
+    }catch(e){setError((e as Error).message);}
+    finally{setOcupado(false);}
+  }
+
+  async function guardarMotor(){
+    if(trabajando){setError("Pausa el proceso antes de cambiar el motor.");return;}
+    if(!proveedor || !modelo.trim()){setError("Elige un motor y un modelo antes de guardar.");return;}
+    setOcupado(true);setError("");setGuardado("");
+    try{
+      await api.cambiarConexion(proyecto.id,proveedor,modelo.trim());
+      setGuardado("Motor guardado para este proyecto.");
+      alCambiar();
+    }catch(e){setError((e as Error).message);}
+    finally{setOcupado(false);}
+  }
+
+  return <section className="om-orq-box mt-3" aria-label="Controles del proceso">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="font-semibold">Controles del proceso</h2>
+        <p className="om-nota">Etapa actual: {nombreEtapa}. Puedes pausar en un punto seguro para detener el consumo y retomar desde la evidencia guardada.</p>
+      </div>
+      <span className="text-xs text-muted-foreground">{trabajando ? "En ejecución" : proyecto.status==="pausado" ? "Pausado" : "Detenido"}</span>
+    </div>
+    <div className="mt-3 rounded-xl border p-3">
+      <p className="text-sm font-medium">Motor configurado</p>
+      <p className="mt-1 break-all text-xs text-muted-foreground">{nombreIa(proveedor) || "Sin motor seleccionado"}{modelo ? ` · ${modelo}` : ""}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className="om-btn-suave" disabled={ocupado || !pausables || !!proyecto.uso?.agotado || trabajando && !!proyecto.pausa_solicitada} onClick={()=>void pausarORetomar()}>
+          {trabajando ? (proyecto.pausa_solicitada ? "Pausa solicitada…" : "Pausar proceso") : "Retomar proceso"}
+        </button>
+        <ConectarIA
+          valor={proveedor}
+          modeloElegido={modelo || null}
+          onElegir={v=>{setProveedor(v);setModelo("");setGuardado("");}}
+          onModelo={v=>{setModelo(v || "");setGuardado("");}}
+          disabled={ocupado || trabajando}
+        />
+        <button type="button" className="om-btn-suave" disabled={ocupado || trabajando || !proveedor || !modelo.trim()} onClick={()=>void guardarMotor()}>
+          {ocupado ? "Guardando…" : "Guardar motor"}
+        </button>
+      </div>
+    </div>
+    {proyecto.uso?.agotado && <p className="om-nota">Se alcanzó el presupuesto de tokens. Ajusta el presupuesto antes de retomar.</p>}
+    {!pausables && <p className="om-nota">Esta etapa no tiene una pausa segura disponible.</p>}
+    {error && <p role="alert" className="om-error">{error}</p>}
+    {guardado && <p role="status" className="om-nota">{guardado}</p>}
+  </section>
+}
+
 function ControlConstruccion({proyecto,alCambiar}:{proyecto:P;alCambiar:()=>void}){
   const [ocupado,setOcupado]=useState(false);
   const [solicitada,setSolicitada]=useState(!!proyecto.pausa_solicitada);
@@ -567,23 +663,27 @@ function Escribe({ texto }: { texto: string }) {
     const t = setInterval(() => setN((v) => { if (v >= texto.length) { clearInterval(t); return v; } return v + 1; }), 22);
     return () => clearInterval(t);
   }, [texto]);
-  return <p className="om-r-burbuja">{texto.slice(0, n)}{n < texto.length && <i className="om-r-cursor" aria-hidden="true" />}</p>;
+  return <div className="om-r-tiempo-real" role="status" aria-live="polite">
+    <span className="om-r-tiempo-real-titulo">Estado en tiempo real</span>
+    <p className="om-r-burbuja">{texto.slice(0, n)}{n < texto.length && <i className="om-r-cursor" aria-hidden="true" />}</p>
+  </div>;
 }
 
 function AyudaErrorIA({ proyecto, paso, mensaje }: { proyecto: P | null; paso: Paso; mensaje: string }) {
   if (!proyecto) return null;
   const motor = nombreIa(proyecto.proveedor_ia) ?? "motor de IA seleccionado";
   const limiteGitHub = /github ha limitado las consultas|cuota de github/i.test(mensaje);
+  const interrumpida = /se interrumpi[oó]|reinici[oó]|puedes volver a analizar/i.test(mensaje);
   return (
     <section className="om-ai-error-help" aria-label="Ayuda para cambiar de motor de IA">
       <div className="om-ai-error-icon"><Sparkles aria-hidden="true" /></div>
       <div className="om-ai-error-copy">
         <span className="om-ai-error-stage">Etapa: {paso.etiqueta}</span>
-        <strong>{limiteGitHub ? "GitHub limitó temporalmente las consultas" : "El motor de IA no pudo completar esta etapa"}</strong>
+        <strong>{limiteGitHub ? "GitHub limitó temporalmente las consultas" : interrumpida ? "La revisión se interrumpió antes de terminar" : "El motor de IA no pudo completar esta etapa"}</strong>
         <p>
-          {limiteGitHub ? <>El motor <b>{motor}</b> sí está activo. GitHub alcanzó su cuota de consultas durante la investigación; tu idea y tu proyecto no tienen ningún problema. Espera a que se restablezca y pulsa «Retomar investigación».</> : <>{motor} no consiguió completar «{paso.etiqueta.toLowerCase()}» con esta operación. No es un problema de tu idea ni de tu proyecto; puedes reintentarlo o probar con otro motor.</>}
+          {limiteGitHub ? <>El motor <b>{motor}</b> sí está activo. GitHub alcanzó su cuota de consultas durante la investigación; tu idea y tu proyecto no tienen ningún problema. Espera a que se restablezca y pulsa «Retomar investigación».</> : interrumpida ? <>Esta pausa ocurrió durante «{paso.etiqueta.toLowerCase()}» porque el servidor se detuvo o reinició, no por un fallo de <b>{motor}</b> ni de tu idea. Pulsa «Retomar proceso» para continuar.</> : <>{motor} no consiguió completar «{paso.etiqueta.toLowerCase()}» con esta operación. No es un problema de tu idea ni de tu proyecto; puedes reintentarlo o probar con otro motor.</>}
         </p>
-        {!limiteGitHub && <Link
+        {!limiteGitHub && !interrumpida && <Link
           to="/inicio"
           state={{ descripcion: proyecto.descripcion, proveedor: proyecto.proveedor_ia, modelo: proyecto.modelo_ia, projectId: proyecto.id }}
           className="om-ai-error-link"
@@ -951,15 +1051,19 @@ function CoberturaCatalogo({eventos,proyecto,resumen,cierreEtapasEliges=false,re
   const segundaValidacionIAActual=contraste?.estado==="completada" && !!contraste?.fecha && !contrasteHistorico;
   const validacionIAFallida=["error","fallida","interrumpida"].includes(contraste?.estado??"");
   const revisionConPendientes=!!(informe?.cobertura?.pendientes || informe?.cobertura?.bloqueados || informe?.cobertura?.sin_calificar);
-  const total=proyecto?.dictamen_evidencias?.total ?? resumen?.total ?? stats?.total ?? numero(eventos,"Investigador",/(\d+)\s+proyectos?/i) ?? candidatos.length;
+  const total=proyecto?.dictamen_evidencias?.total ?? proyecto?.calificacion_avance?.total ?? resumen?.total ?? stats?.total ?? numero(eventos,"Investigador",/(\d+)\s+proyectos?/i) ?? candidatos.length;
   const intentos=stats?.consultas ?? numero(eventos,"Investigador",/(\d+)\s+(?:intentos de búsqueda|búsquedas?)/i);
-  const avance=recientes.slice(0,fin<0?undefined:fin).find(e=>
-    e.agente==="Evaluador" && Number(e.mensaje.match(/^\d+ candidatos calificados de (\d+)/)?.[1])===total
+  // El último checkpoint del Evaluador puede llegar después del último evento del Investigador.
+  // No lo recortamos por la búsqueda: durante Califica/Protección sigue siendo la fuente viva.
+  const avance=recientes.find(e=>
+    e.agente==="Evaluador" && /^\d+ candidatos calificados de \d+/i.test(e.mensaje)
   );
   const guardados=candidatos.filter(c=>puntosIA(c)!==null).length;
   const enCurso=proyecto?.etapa_orquestacion==="proteccion" || !candidatos.length;
   const registro=proyecto?.dictamen_evidencias?.total===total?proyecto.dictamen_evidencias:undefined;
-  const calificados=registro?registro.calificados:enCurso && avance ? parseInt(avance.mensaje,10) : guardados;
+  const avanceCalificacion=avance ? Number(avance.mensaje.match(/^(\d+) candidatos calificados/i)?.[1] ?? 0) : 0;
+  const calificadosReal=proyecto?.calificacion_avance?.calificados;
+  const calificados=registro?registro.calificados:calificadosReal!==undefined?Math.max(guardados,calificadosReal):enCurso && avance ? Math.max(guardados,avanceCalificacion) : guardados;
   const filas=resumen?.repositorios??[];
   const pendientesRonda=filas.filter(r=>r.estado==="pendiente").length;
   const concluyentesRonda=filas.filter(r=>["sin_hallazgos","con_avisos","bloqueado"].includes(r.estado)).length;
@@ -1028,8 +1132,8 @@ function CoberturaCatalogo({eventos,proyecto,resumen,cierreEtapasEliges=false,re
           faltanVerificar ? `${faltanVerificar} de ${pendientesActivos} pendientes Esta revisión comprueba GitHub y no usa el LLM.`
             : "Revisa los bloqueos y las versiones de los repositorios.",
           ()=>void onCompletar("verificar"),faltanVerificar>0))}
-      {pendientesNoEjecutables>0 && <p className="om-r-progreso-meta" role="status">{pendientesNoEjecutables} pendiente no se puede reintentar automáticamente porque está bloqueado o no tiene una versión verificable. La etapa no se marcará como 100 % hasta resolverlo.</p>}
-      {calificacionesNoEjecutables>0 && <p className="om-r-progreso-meta" role="status">{calificacionesNoEjecutables} sin calificar no se puede reintentar porque está bloqueado o no es admisible para reutilización. La calificación disponible ya terminó.</p>}
+      {enEleccion && pendientesNoEjecutables>0 && <p className="om-r-progreso-meta" role="status">{pendientesNoEjecutables} pendiente no se puede reintentar automáticamente porque está bloqueado o no tiene una versión verificable. La etapa no se marcará como 100 % hasta resolverlo.</p>}
+      {enEleccion && calificacionesNoEjecutables>0 && <p className="om-r-progreso-meta" role="status">{calificacionesNoEjecutables} sin calificar no se puede reintentar porque está bloqueado o no es admisible para reutilización. La calificación disponible ya terminó.</p>}
       {completas && <div className="om-cobertura-lista" role="status"><BadgeCheck size={20} aria-hidden="true"/>Las 3 etapas se completaron al 100 %.</div>}
       {!completas && (enEleccion || retomar) && avisoUltimo && <p className="om-cobertura-error" role="alert">
         {verificacionSinAvance

@@ -612,6 +612,9 @@
 .om-r-progreso-meta { font-size: .8rem; color: #71717a; font-variant-numeric: tabular-nums; }
 .om-r-ava { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; color: #fff; flex: none; animation: om-r-pop .4s var(--om-r-pop) both; }
 .om-r-ava svg { width: 21px; height: 21px; }
+.om-r-tiempo-real { display: grid; gap: 7px; }
+.om-r-tiempo-real-titulo { display: flex; align-items: center; gap: 7px; color: #166534; font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.om-r-tiempo-real-titulo::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 3px #dcfce7; }
 .om-r-burbuja { background: #fff; border: 1px solid #ececee; border-radius: 4px 18px 18px 18px; padding: 16px 18px; font-size: 1.05rem; line-height: 1.45; min-height: 86px; box-shadow: 0 1px 2px #0000000a; }
 .om-r-cursor { display: inline-block; width: 2px; height: 1.05em; background: #0a0a0a; vertical-align: -3px; margin-left: 2px; animation: om-r-blink 1s steps(1) infinite; }
 @keyframes om-r-blink { 50% { opacity: 0; } }

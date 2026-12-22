@@ -81,11 +81,14 @@ async def textos_de_licencia(repos: list[str]) -> dict[str, str | None]:
 # --- Investigación de repositorios completos (OpenForge) -----------------------------------------
 
 def _resumen_repo(d: dict) -> dict:
-    return {
+    from . import diagnostico_github
+    resumen = {
         "repo": d["full_name"],
         "url": d.get("html_url"),
         "descripcion": d.get("description") or "",
         "estrellas": d.get("stargazers_count") or 0,
+        "forks": d.get("forks_count") or 0,
+        "es_fork": bool(d.get("fork")),
         "licencia": (d.get("license") or {}).get("spdx_id") or "NOASSERTION",
         "ultimo_cambio": (d.get("pushed_at") or "")[:10],
         "tamano_kb": d.get("size") or 0,
@@ -94,6 +97,8 @@ def _resumen_repo(d: dict) -> dict:
         "lenguaje": d.get("language"),
         "temas": d.get("topics") or [],
     }
+    resumen["diagnostico_github"] = diagnostico_github.crear(resumen, {})
+    return resumen
 
 
 async def buscar_repos(consultas: list[str], por_consulta: int = 6, relevancia: bool = False) -> tuple[list[dict], list[str]]:
