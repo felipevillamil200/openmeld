@@ -241,6 +241,22 @@ Nacido en el **Deskathon 2026** y evolucionado por:
 
 ---
 
+## Créditos e inspiraciones
+
+OpenMeld también se construyó apoyándose en metodologías y proyectos open source públicos (sin instalarlos como skills externas ni copiarlos como dependencias cuando se indica «inspiración»):
+
+- **Grill Me** — [mattpocock/skills](https://github.com/mattpocock/skills) (Matt Pocock): inspiración para la entrevista de requisitos y la organización de `docs/` ([IA_docs_ADRs_AGENTS.md](docs/guias/IA_docs_ADRs_AGENTS.md)).
+- **SPARI** — [tonnestate/SPARI](https://github.com/tonnestate/SPARI) (`Apache-2.0`, v0.1.7): inspiración para el perfil de reutilización inteligente ([ADR-0027](docs/adr/0027-perfil-reutilizacion-spari.md)).
+- **Repo Transplant** — [hs-hui/repo-transplant](https://github.com/hs-hui/repo-transplant) (`MIT`, v1.0.4): inspiración para el perfil nativo de trasplante de funcionalidades ([ADR-0028](docs/adr/0028-perfil-trasplante.md)).
+- **mini-SWE-agent** — [SWE-agent/mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent) (`MIT`, v2.4.6): núcleo vendorizado del constructor ([ADR-0036](docs/adr/0036-constructor-mini-swe-agent.md)).
+- **Orquestación, loops y pruebas (referencias en `.agents/references/`):** [orchestration-workflow](https://github.com/NuttapongPun/orchestration-workflow) (`MIT`), [subagent-orchestrator-skill](https://github.com/Glaicer/subagent-orchestrator-skill) (`MIT`), [opencode-ralph](https://github.com/ZaddyAman/opencode-ralph) (`MIT`), [Playwright Test Agents](https://github.com/microsoft/playwright) y [Playwright MCP](https://github.com/microsoft/playwright-mcp) (`Apache-2.0`).
+- **Contexto, seguridad y UI:** [Repomix](https://github.com/yamadashy/repomix), [Aider RepoMap](https://aider.chat/docs/repomap.html), [GuardDog](https://github.com/DataDog/guarddog), [OpenSSF Malicious Packages](https://github.com/ossf/malicious-packages), [shadcn/ui](https://github.com/shadcn-ui/ui), [py-tree-sitter](https://github.com/tree-sitter/py-tree-sitter) y las prácticas visuales *Impeccable / Better UI / No AI Slop* ([IA_docs_ADRs_AGENTS.md](docs/guias/IA_docs_ADRs_AGENTS.md)).
+- **Repositorios públicos usados en pilotos y evaluaciones (no incluidos en OpenMeld):** [ahmed62001/react-todo-app](https://github.com/ahmed62001/react-todo-app), [JomsCode21/JSON-to-CSV-lite](https://github.com/JomsCode21/JSON-to-CSV-lite), [taniarascia/mvc](https://github.com/taniarascia/mvc), [Ayushgautam16/Keep-your-records](https://github.com/Ayushgautam16/Keep-your-records), [Nirmalkoswatta/Todo-app](https://github.com/Nirmalkoswatta/Todo-app), [zaidmukaddam/vif](https://github.com/zaidmukaddam/vif) y [Rahulbabar222/Donezo-LocalStorage](https://github.com/Rahulbabar222/Donezo-LocalStorage).
+
+El listado detallado con commits fijados y avisos de copyright está en [NOTICE](NOTICE).
+
+---
+
 ## Licencia y responsabilidad
 
 OpenMeld se distribuye bajo la licencia **Apache License 2.0**. Consulta el texto oficial completo (sin modificar) en [LICENSE](LICENSE) y los avisos de copyright y componentes de terceros en [NOTICE](NOTICE).

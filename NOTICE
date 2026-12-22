@@ -64,3 +64,92 @@ Third-party components and attributions
        - https://github.com/microsoft/playwright-mcp (commit 6d2551e5868811e31f022f841de0edd282483dd2)
      Location: .agents/references/playwright-test-agents/
      License: Apache License 2.0 (see LICENSE and LICENSE-MCP in that directory)
+
+4. Methodologies, skills, and open-source inspirations (not vendored)
+
+   The following public repositories and references inspired native OpenMeld
+   implementations, workflows, or documentation (without installing them as
+   external skills or copying them as runtime dependencies):
+
+   - Grill Me / Matt Pocock skills (mattpocock/skills)
+     Source: https://github.com/mattpocock/skills
+     Pinned reference in docs: commit 6fd947921b935b7e1e69293a200400f0fdd5c15f
+     Note: Inspired OpenMeld's Grill Me requirements interview approach and
+     docs/ organization (see docs/guias/IA_docs_ADRs_AGENTS.md and
+     .agents/skills/grill-me/SKILL.md).
+
+   - SPARI
+     Source: https://github.com/tonnestate/SPARI
+     Commit: 35c56e26e2f518678c4b98947c716449949cd5b7 (v0.1.7 experimental)
+     License: Apache License 2.0
+     Note: Inspired OpenMeld's native reuse-oriented profile in
+     backend/app/agentes/spari.py (see ADR-0027).
+
+   - Repo Transplant
+     Source: https://github.com/hs-hui/repo-transplant
+     Commit: 4e8b946ce5de1ee8edbb09fd7bbe22f939e11804 (v1.0.4)
+     License: MIT License
+     Note: Inspired OpenMeld's native Python feature-transplant profile
+     (see ADR-0028).
+
+   - Repomix & Aider RepoMap
+     Sources:
+       - https://github.com/yamadashy/repomix
+       - https://aider.chat/docs/repomap.html
+     Note: Conceptual references for repository mapping and compact context
+     (cited in frontend/src/pages/ResearchArticle.tsx).
+
+   - Foundry / prodScalpel & Automated Software Transplantation
+     Sources:
+       - https://github.com/autotransplantation-spl/foundry.github.io
+       - Barr et al., ISSTA 2015, https://doi.org/10.1145/2771783.2771796
+     Note: Research precedents for multi-feature transplantation (see ADR-0034).
+
+   - Security & UI ecosystem tools referenced by OpenMeld
+     - DataDog GuardDog: https://github.com/DataDog/guarddog (ADR-0013)
+     - OpenSSF Malicious Packages / OSV: https://github.com/ossf/malicious-packages (ADR-0013)
+     - shadcn/ui: https://github.com/shadcn-ui/ui (docs/ui/README.md)
+     - py-tree-sitter: https://github.com/tree-sitter/py-tree-sitter (ADR-0031)
+
+   - UI review and refinement methodologies mentioned in docs (no pinned repo URL)
+     - Impeccable, Better UI, and No AI Slop (see docs/guias/IA_docs_ADRs_AGENTS.md
+       and .agents/skills/impeccable-no-slop/SKILL.md)
+
+   Note on naming: https://github.com/ChukarAI/Vibe_Assembly is acknowledged in
+   OpenMeld's Vibe Assembly article as an independent project using the same
+   name; it is not a dependency or methodological source of OpenMeld.
+
+5. Public repositories used in experimental / pilot evaluations (not bundled)
+
+   The repositories below were evaluated or assembled during OpenMeld's
+   documented pilot and QA experiments (see docs/ESTADO.md and
+   frontend/src/pages/ResearchArticle.tsx). Their source code is not included
+   inside OpenMeld:
+
+   - ahmed62001/react-todo-app (MIT)
+     https://github.com/ahmed62001/react-todo-app
+     Commit: 4a42a6171c522ca949a5ac70dd6d01875bebb8c8 (base, pilot 7d93a61f24bc508e)
+
+   - JomsCode21/JSON-to-CSV-lite (MIT)
+     https://github.com/JomsCode21/JSON-to-CSV-lite
+     Commit: 511be0a85be8240c538a46778f8e52596b65448e (donor, pilot 7d93a61f24bc508e)
+
+   - taniarascia/mvc (MIT)
+     https://github.com/taniarascia/mvc
+     Commit: b4d5992a03efeaaac0d49bfe71d63ed3e0b85555 (experimental base)
+
+   - Ayushgautam16/Keep-your-records (MIT)
+     https://github.com/Ayushgautam16/Keep-your-records
+     Commit: 744bcaff2dfc7f4e98aa48421a279e3d1dff3e98 (experimental donor)
+
+   - Nirmalkoswatta/Todo-app
+     https://github.com/Nirmalkoswatta/Todo-app
+     Commit: 2bb5644ef115c655ea27ed8183f2af6147cc462a (stage 3 evaluation)
+
+   - zaidmukaddam/vif
+     https://github.com/zaidmukaddam/vif
+     Commit: 797d51836a543516fd384a9a74795170861e90ec (stage 3 evaluation)
+
+   - Rahulbabar222/Donezo-LocalStorage
+     https://github.com/Rahulbabar222/Donezo-LocalStorage
+     Commit: d8f2a54279c76889ec68fcde7a969f89395ab771 (read/cache benchmark)
