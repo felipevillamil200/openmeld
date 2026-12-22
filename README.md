@@ -24,7 +24,7 @@
 **En 3 pasos:**
 1. **Te hace preguntas:** entiende tu idea, define tus requisitos y límites contigo.
 2. **Seleccionas qué repos deseas:** los agentes buscan en GitHub, califican y verifican fuentes y licencias; **tú eliges** cuáles usar.
-3. **A orquestar:** los agentes adaptan, integran y prueban las piezas en un entorno aislado hasta entregar el resultado comprobado.
+3. **A orquestar:** elige continuar con otro orquestador externo (**recomendado por ahora**: prompt Markdown para **Deska**, **Orca** o **T3**) o probar el flujo interno de integración y pruebas (en validación).
 
 > **Responsabilidad y alcance:** nuestra intención es el **Vibe Assembly**, pero **la responsabilidad recae en ti** por cómo descargues, reproduzcas, evalúes y uses los repositorios seleccionados y la aplicación resultante (muchos proyectos públicos existen solo para estudio o referencia, no para instalarse en producción). OpenMeld está en **alpha**, enfocado en aplicaciones web compatibles; no promete ahorro de tokens, compatibilidad universal ni certificación de seguridad o producción. Ver [docs/ESTADO.md](docs/ESTADO.md) y [Licencia y responsabilidad](#licencia-y-responsabilidad).
 
@@ -52,6 +52,10 @@
 | **06** | **Orquestación** | Plan versionado con historias, referencias verificadas, dependencias y contratos de reutilización/trasplante. | **Tú autorizas el plan** |
 | **07** | **Construye e integra** | Adapta e integra componentes en entorno aislado (Docker / proceso local limpio) sin modificar los repositorios originales. | Agentes dentro del alcance |
 | **08** | **Lo prueba como cliente** | Tester Playwright E2E con pruebas protegidas: ejecuta, detecta fallos, corrige y vuelve a probar. Si falta evidencia, bloquea la entrega. | Criterios verificables |
+
+> **Estado actual en el modo visual web (importante):** la **etapa 06 (Orquestación) y el recorrido hasta la etapa 08** todavía no están terminados ni suficientemente validados en su totalidad (funcionalidades y entrega completa). De seguir por la ruta interna es probable encontrar errores.
+>
+> **Camino recomendado por ahora:** al llegar a **Orquestación**, elige la **segunda opción — «Usar otro orquestador»**, que genera un **prompt en Markdown** (copiable o descargable) con tus requisitos, repositorios seleccionados, commits, licencias y seguridad para continuar en orquestadores externos como **Deska**, **Orca** o **T3**. *(El piloto puntual `7d93a61f24bc508e` se verificó en un escenario controlado, pero aún no validamos todas las funcionalidades ni la entrega general hasta la etapa 08.)*
 
 **Principio rector:** *La IA razona; las herramientas comprueban.* Ninguna vista ni recomendación permite saltarse controles de seguridad, licencias o aislamiento antes de instalar, construir o entregar.
 
