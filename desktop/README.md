@@ -9,7 +9,7 @@ Ventana propia + backend en **tu PC**. Un solo puerto (API y web juntos), salvo 
 | **Navegador** | Vite en `:5173` + API | Iterar UI al instante |
 | **Live en ventana** | `npm run start:dev` | Electron + Vite HMR (sin empaquetar) |
 | **Actualizar UI del .exe** | `npm run update:ui` | Copia `frontend/dist` → `~/.openmeld/frontend-dist`. Al reabrir OpenMeld usa esa UI **sin reinstalar** |
-| **Instalador nuevo** | `npm run dist:win` / `dist:linux` | Solo para publicar Release / .exe fresco |
+| **Instalador nuevo** | `npm run dist:win` / `dist:linux` | Genera `.exe`, `.AppImage` y `.deb` para publicar en Releases |
 
 Prioridad de UI empaquetada: `OPENFORGE_FRONTEND` → `~/.openmeld/frontend-dist` → `frontend-dist` del instalador.
 
@@ -29,12 +29,12 @@ npm run update:ui  # refresca UI del .exe ya instalado
 cd desktop
 npm install
 npm run dist:win     # OpenMeld-Setup-0.1.0.exe  (mejor en Windows o CI)
-npm run dist:linux   # AppImage + .deb
+npm run dist:linux   # AppImage (ejecutable Linux) + .deb
 npm run dist:mac     # .dmg (en macOS)
 ```
 
 Salida: `desktop/dist-installers/`.  
-CI: copia `docs/desktop-release.workflow.yml` → `.github/workflows/` si el token lo permite.  
+CI: `.github/workflows/desktop-release.yml` genera y adjunta los instaladores Linux al publicar un Release; también se puede ejecutar manualmente desde GitHub Actions.  
 Landing: `https://github.com/felipevillamil200/openmeld/releases/latest`.
 
 Requisitos: `python3`/`python`, `npm`/`node`. Cursor CLI opcional.

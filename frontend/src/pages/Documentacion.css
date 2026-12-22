@@ -27,6 +27,8 @@
 .om-docs-content blockquote,.om-docs-note{margin:18px 0;background:#f5f5f7;padding:20px 24px;border-radius:12px}
 .om-docs-content blockquote{font-size:16px;line-height:1.7}
 .om-docs-note h3{margin-top:0}
+.om-docs-download{border:1px solid var(--codex-line);background:#fafafa}
+.om-docs-download pre{margin:8px 0 0;padding:11px 13px;overflow:auto;border:1px solid var(--codex-line);border-radius:8px;background:#fff;font-size:13px;line-height:1.5}.om-docs-download pre code{font-size:inherit;color:var(--codex-ink)}
 .om-docs-flow{padding-left:24px;margin:18px 0 0}
 .om-docs-flow li{padding-left:8px}
 .om-docs-flow li::marker{color:var(--codex-ink);font-weight:600}

@@ -7,6 +7,7 @@ const INDICE = [
   ["introduccion", "Qué es OpenMeld"],
   ["alcance", "¿Me sirve para mi proyecto?"],
   ["empezar", "Cómo empezar"],
+  ["descargar", "Descargar OpenMeld para Linux"],
   ["uso-cli", "Web o CLI: dos formas de usar OpenMeld"],
   ["proceso", "Las ocho etapas"],
   ["configurar-ia", "Cómo conectar tu IA"],
@@ -115,6 +116,27 @@ export default function Documentacion() {
           <h3>Un ejemplo de idea bien explicada</h3>
           <blockquote>Necesito un tablero de tareas para mi equipo. Quiero crear tareas, cambiar sus prioridades y moverlas entre columnas. Debe mostrar las tareas pendientes y completadas. Quiero probarlo con datos ficticios.</blockquote>
           <p>No tienes que escribir instrucciones de programación. Describe acciones y resultados que puedas reconocer cuando la aplicación esté lista.</p>
+        </section>
+        <section id="descargar">
+          <h2>Descargar OpenMeld para Linux</h2>
+          <p>OpenMeld se publica para Linux como <strong>AppImage</strong>, un ejecutable portable que puedes abrir sin un instalador tradicional. También se genera un paquete <code>.deb</code> para distribuciones basadas en Debian y Ubuntu.</p>
+          <div className="om-docs-note om-docs-download">
+            <h3>Instalación rápida</h3>
+            <ol className="om-docs-steps">
+              <li>Abre <Link to="/descargar">la página de descarga</Link> y entra en la última versión publicada de GitHub.</li>
+              <li>Descarga el archivo <code>OpenMeld-…-linux.AppImage</code>.</li>
+              <li>Desde la carpeta donde lo guardaste, dale permiso de ejecución:
+                <pre><code>chmod +x OpenMeld-…-linux.AppImage</code></pre>
+              </li>
+              <li>Ejecuta OpenMeld:
+                <pre><code>./OpenMeld-…-linux.AppImage</code></pre>
+              </li>
+            </ol>
+          </div>
+          <h3>¿AppImage o .deb?</h3>
+          <p>Usa <strong>AppImage</strong> si quieres una aplicación portable y fácil de probar. Usa el paquete <strong>.deb</strong> si prefieres integrarlo en el sistema mediante el gestor de paquetes de Debian o Ubuntu. No renombramos el AppImage a «.bin»: AppImage ya es un formato ejecutable Linux con su propia estructura.</p>
+          <p>La compilación se realiza en GitHub Actions sobre Ubuntu y los instaladores se adjuntan automáticamente al publicar un Release. Si todavía no ves un archivo Linux en la última versión, significa que aún no se ha publicado ese artefacto.</p>
+          <p><Link to="/descargar">Ir a Descargar</Link> · <a href="https://github.com/felipevillamil200/openmeld/releases/latest" target="_blank" rel="noreferrer">Ver versiones publicadas en GitHub</a></p>
         </section>
         <section id="uso-cli">
           <h2>Web o CLI: dos formas de usar OpenMeld</h2>

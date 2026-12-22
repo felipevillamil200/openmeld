@@ -1,10 +1,10 @@
 import { useEffect, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Code2, Compass, FlaskConical, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Code2, Compass, Download, ExternalLink, FlaskConical, Monitor, ShieldCheck, Terminal, Wallet } from "lucide-react";
 import { OpenMeldMark } from "@/components/OpenMeldMark";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { SiteHeader, SiteFooter, StartLink, GITHUB, WIKI, RELEASE } from "@/components/SiteChrome";
+import { SiteHeader, SiteFooter, StartLink, GITHUB, WIKI, RELEASE, RELEASES } from "@/components/SiteChrome";
 import { ResearchArticle } from "./ResearchArticle";
 import { VibeAssemblyArticle } from "./VibeAssemblyArticle";
 import "./PublicPages.css";
@@ -103,19 +103,34 @@ export function Descargar() {
   return (
     <Page title="Descargar">
       <Hero label="Escritorio" title="OpenMeld en tu computadora.">
-        Estamos preparando la versión de escritorio para que puedas crear aplicaciones desde tu propio equipo.
+        Elige cómo ejecutar OpenMeld localmente. La versión Linux se distribuye como una aplicación portable y conserva tus datos en tu propio equipo.
       </Hero>
-      <section className="oml-shell om-public-section" aria-labelledby="download-title">
+      <section className="oml-shell om-public-section om-download-grid" aria-labelledby="download-title">
+        <Card className="om-public-card om-download-card om-download-linux">
+          <div className="om-download-platform">
+            <Terminal size={42} aria-hidden="true" />
+            <Badge>Linux · AppImage</Badge>
+          </div>
+          <h2 id="download-title">Ejecutable Linux</h2>
+          <p>Descarga el AppImage, dale permiso de ejecución y ábrelo. No necesitas instalarlo con un asistente: es el formato binario portable recomendado para OpenMeld.</p>
+          <ol className="om-download-steps">
+            <li>Descarga <strong>OpenMeld-…-linux.AppImage</strong> desde la versión publicada.</li>
+            <li>Ejecuta <code>chmod +x OpenMeld-…-linux.AppImage</code>.</li>
+            <li>Abre el archivo con <code>./OpenMeld-…-linux.AppImage</code>.</li>
+          </ol>
+          <div className="om-download-actions">
+            <a className="om-download-button" href={RELEASES} target="_blank" rel="noreferrer"><Download size={16} aria-hidden="true" />Ver descarga Linux</a>
+            <a className="om-public-link" href={RELEASES} target="_blank" rel="noreferrer">Ver versiones <ExternalLink size={15} aria-hidden="true" /></a>
+          </div>
+          <p className="om-download-note">AppImage es un ejecutable Linux autocontenido. También se publica un paquete <code>.deb</code> para distribuciones basadas en Debian/Ubuntu.</p>
+        </Card>
         <Card className="om-public-card om-download-card">
           <div className="om-download-platform">
-            <svg width="42" height="42" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M2 2h9v9H2zM13 2h9v9h-9zM2 13h9v9H2zM13 13h9v9h-9z"/>
-            </svg>
-            <Badge variant="outline">Próximamente</Badge>
+            <Monitor size={42} aria-hidden="true" />
+            <Badge variant="outline">En preparación</Badge>
           </div>
-          <h2 id="download-title">OpenMeld para Windows</h2>
-          <p>Estamos preparando un instalador (.exe) para Windows de 64 bits. La descarga estará disponible una vez que completemos las pruebas de instalación y funcionamiento.</p>
-          <p className="om-download-note">Todavía no hay una descarga pública validada. No hemos anunciado una fecha de lanzamiento.</p>
+          <h2>OpenMeld para Windows</h2>
+          <p>Estamos preparando el instalador <code>.exe</code> para Windows de 64 bits. La compilación queda definida en el mismo sistema de releases para publicarla después de completar sus pruebas.</p>
           <StartLink texto="Usar OpenMeld en la web"/>
         </Card>
       </section>
